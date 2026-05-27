@@ -50,7 +50,10 @@ def init_waterfall(web_interface):
     waterfall_fig.update_xaxes(tickfont_size=1)
     waterfall_fig.update_yaxes(
         type="date",
-        tickformat="%H:%M:%S",
+        tickformat="%H:%M:%S.%L",
+        nticks=6,
+        tickfont_size=12,
+        automargin=True,
         showgrid=False,
     )
     waterfall_fig.update_layout(
