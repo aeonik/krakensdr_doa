@@ -35,6 +35,21 @@ def init_waterfall(web_interface):
             ],
         )
     )
+    waterfall_fig.add_trace(
+        go.Heatmapgl(
+            x=waterfall_init_x,
+            y=[],
+            z=[],
+            zmin=0,
+            zmax=1,
+            showscale=False,
+            hoverinfo="skip",
+            colorscale=[
+                [0, "rgba(0, 190, 70, 0.18)"],
+                [1, "rgba(0, 190, 70, 0.18)"],
+            ],
+        )
+    )
 
     waterfall_fig.update_xaxes(tickfont_size=1)
     waterfall_fig.update_yaxes(

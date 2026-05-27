@@ -44,8 +44,9 @@ from variables import (
 from vfo_interactions import (
     apply_spectrum_shape_edit,
     populate_waterfall_history_figure,
-    replay_timestamp_from_relayout,
-    select_recorded_doa_at_time,
+    replay_interval_from_relayout,
+    select_recorded_doa_interval,
+    select_recorded_doa_near_time,
     update_spectrum_control_shape,
     update_waterfall_control_shapes,
 )
@@ -444,7 +445,7 @@ def click_to_set_waterfall_spectrum(click_data):
         if not click_data or not click_data.get("points"):
             return None
 
-        replay = select_recorded_doa_at_time(web_interface, click_data["points"][0].get("y"))
+        replay = select_recorded_doa_near_time(web_interface, click_data["points"][0].get("y"))
         if replay is None:
             return None
 
@@ -465,6 +466,7 @@ def click_to_set_waterfall_spectrum(click_data):
             )
         return None
 
+    click_data["points"][0]["curveNumber"] = 0
     output = set_clicked(web_interface, click_data)
     update_spectrum_control_shape(web_interface, spectrum_fig)
     populate_waterfall_history_figure(web_interface, waterfall_fig)
@@ -495,7 +497,7 @@ def drag_to_set_vfo_window(relayout_data):
 
 def follow_live_doa():
     web_interface.waterfall_replay_active = False
-    web_interface.waterfall_replay_timestamp_ms = None
+    web_interface.waterfall_replay_interval_ms = None
     populate_waterfall_history_figure(web_interface, waterfall_fig)
     app.push_mods(
         {
@@ -508,9 +510,9 @@ def follow_live_doa():
 
 
 @app.callback_shared(None, [Input("waterfall-graph", "relayoutData")])
-def scrub_waterfall_replay_row(relayout_data):
-    timestamp_ms = replay_timestamp_from_relayout(relayout_data)
-    replay = select_recorded_doa_at_time(web_interface, timestamp_ms)
+def adjust_waterfall_replay_interval(relayout_data):
+    interval_ms = replay_interval_from_relayout(web_interface, relayout_data)
+    replay = select_recorded_doa_interval(web_interface, interval_ms)
     if replay is None:
         return None
 

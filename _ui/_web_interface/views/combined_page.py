@@ -26,8 +26,8 @@ layout = html.Div(
                     config={"edits": {"shapePosition": True}, "displaylogo": False},
                 ),
                 html.Div(
-                    "Click a waterfall row to replay its recorded DoA result. "
-                    "Drag the yellow horizontal line to scrub captured rows.",
+                    "Click a waterfall row to select its recorded DoA result. "
+                    "Drag either yellow horizontal line to average a longer signal interval.",
                     className="combined_replay_hint",
                 ),
             ],

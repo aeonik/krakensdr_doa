@@ -222,7 +222,7 @@ class WebInterface:
         self.squelch_update = []
         self.daq_timestamp_ms = 0
         self.waterfall_history = deque(maxlen=WATERFALL_HISTORY_ROWS)
-        self.waterfall_replay_timestamp_ms = None
+        self.waterfall_replay_interval_ms = None
         self.waterfall_replay_active = False
         self.logger.info("Web interface object initialized")
 

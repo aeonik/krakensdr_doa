@@ -39,24 +39,7 @@ def spectrum_vfo_shape(web_interface):
     }
 
 
-def waterfall_vfo_shape(web_interface):
-    lower_hz, upper_hz = vfo_band_hz(web_interface)
-    return {
-        "type": "rect",
-        "xref": "x",
-        "yref": "paper",
-        "x0": lower_hz,
-        "x1": upper_hz,
-        "y0": 0,
-        "y1": 1,
-        "editable": False,
-        "fillcolor": "rgba(0, 190, 70, 0.12)",
-        "line": {"color": "rgb(30, 220, 100)", "width": 1},
-        "layer": "above",
-    }
-
-
-def replay_cursor_shape(timestamp_ms):
+def replay_boundary_shape(timestamp_ms):
     return {
         "type": "line",
         "xref": "paper",
@@ -76,9 +59,9 @@ def update_spectrum_control_shape(web_interface, spectrum_fig):
 
 
 def update_waterfall_control_shapes(web_interface, waterfall_fig):
-    shapes = [waterfall_vfo_shape(web_interface)]
-    if web_interface.waterfall_replay_timestamp_ms is not None:
-        shapes.append(replay_cursor_shape(web_interface.waterfall_replay_timestamp_ms))
+    shapes = []
+    if web_interface.waterfall_replay_interval_ms is not None:
+        shapes = [replay_boundary_shape(timestamp_ms) for timestamp_ms in web_interface.waterfall_replay_interval_ms]
     waterfall_fig.update_layout(shapes=shapes)
 
 
@@ -153,10 +136,18 @@ def capture_waterfall_snapshot(web_interface):
     )
 
 
+def waterfall_band_row(frequencies, history_row):
+    lower_hz = history_row["vfo_center_hz"] - history_row["vfo_bw_hz"] / 2
+    upper_hz = history_row["vfo_center_hz"] + history_row["vfo_bw_hz"] / 2
+    return [1 if lower_hz <= frequency <= upper_hz else None for frequency in frequencies]
+
+
 def populate_waterfall_history_figure(web_interface, waterfall_fig):
     rows = list(web_interface.waterfall_history)
     waterfall_fig.data[0]["z"] = [row["spectrum"] for row in rows]
     waterfall_fig.data[0]["y"] = [row["timestamp_ms"] for row in rows]
+    waterfall_fig.data[1]["z"] = [waterfall_band_row(waterfall_fig.data[0]["x"], row) for row in rows]
+    waterfall_fig.data[1]["y"] = [row["timestamp_ms"] for row in rows]
     update_waterfall_control_shapes(web_interface, waterfall_fig)
 
 
@@ -170,52 +161,97 @@ def _timestamp_ms(value):
     return int(timestamp.timestamp() * 1000)
 
 
-def replay_timestamp_from_relayout(relayout_data):
-    if not relayout_data:
+def replay_interval_from_relayout(web_interface, relayout_data):
+    if not relayout_data or web_interface.waterfall_replay_interval_ms is None:
         return None
 
-    for key in ("shapes[1].y0", "shapes[1].y1"):
-        if key in relayout_data:
-            return _timestamp_ms(relayout_data[key])
-    if "shapes" in relayout_data and len(relayout_data["shapes"]) > 1:
-        shape = relayout_data["shapes"][1]
-        if "y0" in shape:
-            return _timestamp_ms(shape["y0"])
-    return None
+    interval_ms = list(web_interface.waterfall_replay_interval_ms)
+    edited = False
+    for index in range(2):
+        for field in ("y0", "y1"):
+            key = f"shapes[{index}].{field}"
+            if key in relayout_data:
+                interval_ms[index] = _timestamp_ms(relayout_data[key])
+                edited = True
+                break
+    if "shapes" in relayout_data and len(relayout_data["shapes"]) >= 2:
+        for index in range(2):
+            if "y0" in relayout_data["shapes"][index]:
+                interval_ms[index] = _timestamp_ms(relayout_data["shapes"][index]["y0"])
+                edited = True
+    return tuple(interval_ms) if edited else None
 
 
-def select_recorded_doa_at_time(web_interface, timestamp):
+def _selected_row_interval(web_interface, timestamp_ms):
+    rows = list(web_interface.waterfall_history)
+    selected_index = min(range(len(rows)), key=lambda index: abs(rows[index]["timestamp_ms"] - timestamp_ms))
+    selected_timestamp_ms = rows[selected_index]["timestamp_ms"]
+    if len(rows) == 1:
+        margin_ms = max(web_interface.daq_cpi // 2, 1)
+        return selected_timestamp_ms - margin_ms, selected_timestamp_ms + margin_ms
+
+    if selected_index == 0:
+        margin_ms = max((rows[1]["timestamp_ms"] - selected_timestamp_ms) // 2, 1)
+        return selected_timestamp_ms - margin_ms, selected_timestamp_ms + margin_ms
+    if selected_index == len(rows) - 1:
+        margin_ms = max((selected_timestamp_ms - rows[-2]["timestamp_ms"]) // 2, 1)
+        return selected_timestamp_ms - margin_ms, selected_timestamp_ms + margin_ms
+
+    return (
+        (rows[selected_index - 1]["timestamp_ms"] + selected_timestamp_ms) // 2,
+        (selected_timestamp_ms + rows[selected_index + 1]["timestamp_ms"]) // 2,
+    )
+
+
+def select_recorded_doa_near_time(web_interface, timestamp):
     if timestamp is None or not web_interface.waterfall_history:
         return None
 
     timestamp_ms = _timestamp_ms(timestamp)
-    row = min(web_interface.waterfall_history, key=lambda history_row: abs(history_row["timestamp_ms"] - timestamp_ms))
-    web_interface.waterfall_replay_timestamp_ms = row["timestamp_ms"]
+    return select_recorded_doa_interval(web_interface, _selected_row_interval(web_interface, timestamp_ms))
+
+
+def select_recorded_doa_interval(web_interface, interval_ms):
+    if interval_ms is None:
+        return None
+
+    interval_ms = tuple(_timestamp_ms(timestamp) for timestamp in interval_ms)
+    web_interface.waterfall_replay_interval_ms = interval_ms
+    lower_timestamp_ms, upper_timestamp_ms = sorted(interval_ms)
 
     selected_lower, selected_upper = vfo_band_hz(web_interface)
-    row_lower = row["vfo_center_hz"] - row["vfo_bw_hz"] / 2
-    row_upper = row["vfo_center_hz"] + row["vfo_bw_hz"] / 2
-    band_matches = (
-        row["vfo_index"] == analysis_vfo_index(web_interface)
-        and selected_lower < row_upper
-        and selected_upper > row_lower
-    )
-    if not band_matches or not row["doa_result"].size:
+    matches = []
+    for row in web_interface.waterfall_history:
+        row_lower = row["vfo_center_hz"] - row["vfo_bw_hz"] / 2
+        row_upper = row["vfo_center_hz"] + row["vfo_bw_hz"] / 2
+        if (
+            lower_timestamp_ms <= row["timestamp_ms"] <= upper_timestamp_ms
+            and row["vfo_index"] == analysis_vfo_index(web_interface)
+            and selected_lower < row_upper
+            and selected_upper > row_lower
+            and row["doa_result"].size
+        ):
+            matches.append(row)
+
+    if not matches:
         web_interface.waterfall_replay_active = False
         return {
-            "row": row,
+            "matches": [],
             "has_result": False,
-            "status": "No recorded DoA result is available for the monitored VFO at that row.",
+            "status": "No recorded DoA result is available for the monitored VFO in that time interval.",
         }
 
-    replay_time = datetime.fromtimestamp(row["timestamp_ms"] / 1000, tz=timezone.utc).strftime("%H:%M:%S.%f")[:-3]
-    doa = row["doa_thetas"][np.argmax(row["doa_result"])]
+    replay_start = datetime.fromtimestamp(lower_timestamp_ms / 1000, tz=timezone.utc).strftime("%H:%M:%S.%f")[:-3]
+    replay_stop = datetime.fromtimestamp(upper_timestamp_ms / 1000, tz=timezone.utc).strftime("%H:%M:%S.%f")[:-3]
+    averaged_result = np.mean(np.stack([row["doa_result"] for row in matches]), axis=0)
+    thetas = matches[-1]["doa_thetas"]
+    doa = thetas[np.argmax(averaged_result)]
     web_interface.waterfall_replay_active = True
     return {
-        "row": row,
+        "matches": matches,
         "has_result": True,
-        "doa_result": row["doa_result"],
-        "doa_thetas": row["doa_thetas"],
+        "doa_result": averaged_result,
+        "doa_thetas": thetas,
         "doa": doa,
-        "status": f"Replay: {replay_time} UTC recorded DoA row.",
+        "status": f"Replay: {replay_start}-{replay_stop} UTC ({len(matches)} recorded row(s)).",
     }
