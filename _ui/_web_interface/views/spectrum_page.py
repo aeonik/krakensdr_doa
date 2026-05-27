@@ -13,6 +13,7 @@ layout = html.Div(
                     id="spectrum-graph",
                     style={"width": "100%", "height": "45%"},
                     figure=spectrum_fig,  # fig_dummy #spectrum_fig #fig_dummy
+                    config={"edits": {"shapePosition": True}},
                 ),
                 dcc.Graph(
                     id="waterfall-graph",

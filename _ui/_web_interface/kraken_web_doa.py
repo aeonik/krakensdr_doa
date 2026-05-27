@@ -3,6 +3,32 @@ import plotly.graph_objects as go
 from variables import figure_font_size, x, y
 
 
+def push_doa_display(app, web_interface, thetas, result, doa, suffix=""):
+    update_data = dict(x=[thetas], y=[result])
+    doa_max_str = str(doa) + "°" + suffix
+
+    if web_interface._doa_fig_type == "Polar":
+        thetas = np.append(thetas, thetas[0])
+        result = np.append(result, result[0])
+        update_data = dict(theta=[thetas], r=[result])
+    elif web_interface._doa_fig_type == "Compass":
+        thetas = np.append(thetas, thetas[0])
+        result = np.append(result, result[0])
+        doa_max_str = str((360 - doa + web_interface.compass_offset) % 360) + "°" + suffix
+        update_data = dict(theta=[(360 - thetas + web_interface.compass_offset) % 360], r=[result])
+
+    app.push_mods(
+        {
+            "doa-graph": {"extendData": [update_data, [0], len(thetas)]},
+            "body_doa_max": {"children": doa_max_str},
+        }
+    )
+
+
+def plot_replay_doa(app, web_interface, thetas, result, doa):
+    push_doa_display(app, web_interface, thetas, result, doa, " (replay)")
+
+
 def plot_doa(app, web_interface, doa_fig):
     if web_interface.reset_doa_graph_flag:
         doa_fig.data = []
@@ -84,29 +110,7 @@ def plot_doa(app, web_interface, doa_fig):
 
         web_interface.reset_doa_graph_flag = False
     else:
-        update_data = []
-        doa_max_str = ""
         if web_interface.doa_thetas is not None and web_interface.doa_results[0].size > 0:
-            doa_max_str = str(web_interface.doas[0]) + "°"
-
             thetas = web_interface.doa_thetas
             result = web_interface.doa_results[0]
-
-            update_data = dict(x=[thetas], y=[result])
-
-            if web_interface._doa_fig_type == "Polar":
-                thetas = np.append(web_interface.doa_thetas, web_interface.doa_thetas[0])
-                result = np.append(web_interface.doa_results[0], web_interface.doa_results[0][0])
-                update_data = dict(theta=[thetas], r=[result])
-            elif web_interface._doa_fig_type == "Compass":
-                thetas = np.append(web_interface.doa_thetas, web_interface.doa_thetas[0])
-                result = np.append(web_interface.doa_results[0], web_interface.doa_results[0][0])
-                doa_max_str = (360 - web_interface.doas[0] + web_interface.compass_offset) % 360
-                update_data = dict(theta=[(360 - thetas + web_interface.compass_offset) % 360], r=[result])
-
-            app.push_mods(
-                {
-                    "doa-graph": {"extendData": [update_data, [0], len(thetas)]},
-                    "body_doa_max": {"children": doa_max_str},
-                }
-            )
+            push_doa_display(app, web_interface, thetas, result, web_interface.doas[0])

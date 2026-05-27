@@ -1,5 +1,6 @@
 import plotly.graph_objects as go
 from variables import fig_layout
+from vfo_interactions import WATERFALL_HISTORY_ROWS, update_waterfall_control_shapes
 
 
 def init_waterfall(web_interface):
@@ -7,12 +8,11 @@ def init_waterfall(web_interface):
     waterfall_init_x = list(
         range(0, web_interface.module_signal_processor.spectrum_plot_size - 1)
     )  # [1] * web_interface.module_signal_processor.spectrum_window_size
-    waterfall_init = [[-80] * web_interface.module_signal_processor.spectrum_plot_size] * 50
-
     waterfall_fig.add_trace(
         go.Heatmapgl(
             x=waterfall_init_x,
-            z=waterfall_init,
+            y=[],
+            z=[],
             zsmooth=False,
             showscale=False,
             # hoverinfo='skip',
@@ -37,9 +37,16 @@ def init_waterfall(web_interface):
     )
 
     waterfall_fig.update_xaxes(tickfont_size=1)
-    waterfall_fig.update_yaxes(tickfont_size=1, showgrid=False)
+    waterfall_fig.update_yaxes(
+        type="date",
+        tickformat="%H:%M:%S",
+        showgrid=False,
+    )
     waterfall_fig.update_layout(
-        margin=go.layout.Margin(t=5), hoverdistance=10000
+        margin=go.layout.Margin(t=5),
+        hoverdistance=10000,
     )  # Set hoverdistance to 1000 seems to be a hack that fixed clickData events not always firing
+    update_waterfall_control_shapes(web_interface, waterfall_fig)
+    waterfall_fig.layout.meta = {"max_history_rows": WATERFALL_HISTORY_ROWS}
 
     return waterfall_fig

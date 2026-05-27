@@ -17,11 +17,18 @@ layout = html.Div(
                     id="spectrum-graph",
                     className="combined_spectrum_graph",
                     figure=spectrum_fig,
+                    config={"edits": {"shapePosition": True}},
                 ),
                 dcc.Graph(
                     id="waterfall-graph",
                     className="combined_waterfall_graph",
                     figure=waterfall_fig,
+                    config={"edits": {"shapePosition": True}, "displaylogo": False},
+                ),
+                html.Div(
+                    "Click a waterfall row to replay its recorded DoA result. "
+                    "Drag the yellow horizontal line to scrub captured rows.",
+                    className="combined_replay_hint",
                 ),
             ],
             className="combined_spectrum_panel",
@@ -36,6 +43,8 @@ layout = html.Div(
                     ],
                     className="field combined_doa_value",
                 ),
+                html.Div("Live DoA", id="body_doa_replay_status", className="combined_replay_status"),
+                html.Button("Follow Live", id="btn-follow-live", className="btn combined_follow_live"),
                 dcc.Graph(
                     id="doa-graph",
                     className="combined_doa_graph",

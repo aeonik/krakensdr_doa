@@ -2,6 +2,7 @@ import json
 import logging
 import queue
 import time
+from collections import deque
 
 import numpy as np
 
@@ -22,6 +23,7 @@ from kraken_sdr_receiver import ReceiverRTLSDR
 # Import built-in modules
 from kraken_sdr_signal_processor import SignalProcessor
 from utils import read_config_file_dict, settings_change_watcher
+from vfo_interactions import WATERFALL_HISTORY_ROWS
 
 
 class WebInterface:
@@ -218,6 +220,10 @@ class WebInterface:
         self.max_amplitude = 0  # Used to help setting the threshold level of the squelch
         self.avg_powers = []
         self.squelch_update = []
+        self.daq_timestamp_ms = 0
+        self.waterfall_history = deque(maxlen=WATERFALL_HISTORY_ROWS)
+        self.waterfall_replay_timestamp_ms = None
+        self.waterfall_replay_active = False
         self.logger.info("Web interface object initialized")
 
         self.dsp_timer = None

@@ -21,6 +21,7 @@ from variables import (
     daq_config_filename,
     doa_fig,
 )
+from vfo_interactions import capture_waterfall_snapshot
 
 RED_COLOR = {"color": "#e74c3c"}
 
@@ -146,6 +147,7 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
                 web_interface.daq_sample_delay_sync = iq_header.delay_sync_flag
                 web_interface.daq_iq_sync = iq_header.iq_sync_flag
                 web_interface.daq_noise_source_state = iq_header.noise_source_state
+                web_interface.daq_timestamp_ms = iq_header.time_stamp
 
                 # if web_interface.daq_center_freq != iq_header.rf_center_freq/10**6:
                 #    freq_update = 1
@@ -219,10 +221,15 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
     ) and daq_status_update_flag:
         update_daq_status(app, web_interface)
     elif web_interface.pathname in ("/spectrum", "/combined") and spectrum_update_flag:
+        capture_waterfall_snapshot(web_interface)
         plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig)
     # or (web_interface.pathname == "/doa" and
     # web_interface.reset_doa_graph_flag):
-    if web_interface.pathname in ("/doa", "/combined") and doa_update_flag:
+    if (
+        web_interface.pathname in ("/doa", "/combined")
+        and doa_update_flag
+        and not web_interface.waterfall_replay_active
+    ):
         plot_doa(app, web_interface, doa_fig)
 
     web_interface.dsp_timer = Timer(0.01, fetch_dsp_data, args=(app, web_interface, spectrum_fig, waterfall_fig))

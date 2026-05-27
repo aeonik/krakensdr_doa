@@ -15,6 +15,7 @@ from dash_devices.dependencies import Input, Output, State
 from kraken_sdr_receiver import ReceiverRTLSDR
 from kraken_sdr_signal_processor import SignalProcessor, xi
 from kraken_web_config import write_config_file_dict
+from kraken_web_doa import plot_doa, plot_replay_doa
 from kraken_web_spectrum import init_spectrum_fig
 from utils import (
     fetch_dsp_data,
@@ -33,11 +34,20 @@ from variables import (
     daq_start_filename,
     daq_stop_filename,
     daq_subsystem_path,
+    doa_fig,
     dsp_settings,
     fig_layout,
     root_path,
     settings_file_path,
     trace_colors,
+)
+from vfo_interactions import (
+    apply_spectrum_shape_edit,
+    populate_waterfall_history_figure,
+    replay_timestamp_from_relayout,
+    select_recorded_doa_at_time,
+    update_spectrum_control_shape,
+    update_waterfall_control_shapes,
 )
 
 
@@ -421,15 +431,110 @@ def clear_cache_btn(input_value):
 @app.callback_shared(None, [Input("spectrum-graph", "clickData")])
 def click_to_set_freq_spectrum(click_data):
     output = set_clicked(web_interface, click_data)
+    update_spectrum_control_shape(web_interface, spectrum_fig)
+    populate_waterfall_history_figure(web_interface, waterfall_fig)
+    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}, "waterfall-graph": {"figure": waterfall_fig}})
     web_interface.save_configuration()
     return output
 
 
 @app.callback_shared(None, [Input("waterfall-graph", "clickData")])
 def click_to_set_waterfall_spectrum(click_data):
+    if web_interface.pathname == "/combined":
+        if not click_data or not click_data.get("points"):
+            return None
+
+        replay = select_recorded_doa_at_time(web_interface, click_data["points"][0].get("y"))
+        if replay is None:
+            return None
+
+        populate_waterfall_history_figure(web_interface, waterfall_fig)
+        app.push_mods(
+            {
+                "waterfall-graph": {"figure": waterfall_fig},
+                "body_doa_replay_status": {"children": replay["status"]},
+            }
+        )
+        if replay["has_result"]:
+            plot_replay_doa(
+                app,
+                web_interface,
+                replay["doa_thetas"],
+                replay["doa_result"],
+                replay["doa"],
+            )
+        return None
+
     output = set_clicked(web_interface, click_data)
+    update_spectrum_control_shape(web_interface, spectrum_fig)
+    populate_waterfall_history_figure(web_interface, waterfall_fig)
+    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}, "waterfall-graph": {"figure": waterfall_fig}})
     web_interface.save_configuration()
     return output
+
+
+@app.callback_shared(None, [Input("spectrum-graph", "relayoutData")])
+def drag_to_set_vfo_window(relayout_data):
+    update = apply_spectrum_shape_edit(web_interface, relayout_data)
+    if update is None:
+        return None
+
+    update_spectrum_control_shape(web_interface, spectrum_fig)
+    populate_waterfall_history_figure(web_interface, waterfall_fig)
+    app.push_mods(
+        {
+            f"vfo_{update['index']}_freq": {"value": update["center_mhz"]},
+            f"vfo_{update['index']}_bw": {"value": update["bandwidth_hz"]},
+            "spectrum-graph": {"figure": spectrum_fig},
+            "waterfall-graph": {"figure": waterfall_fig},
+        }
+    )
+    web_interface.save_configuration()
+    return None
+
+
+def follow_live_doa():
+    web_interface.waterfall_replay_active = False
+    web_interface.waterfall_replay_timestamp_ms = None
+    populate_waterfall_history_figure(web_interface, waterfall_fig)
+    app.push_mods(
+        {
+            "waterfall-graph": {"figure": waterfall_fig},
+            "body_doa_replay_status": {"children": "Live DoA"},
+        }
+    )
+    if web_interface.doa_results and np.size(web_interface.doa_results[0]):
+        plot_doa(app, web_interface, doa_fig)
+
+
+@app.callback_shared(None, [Input("waterfall-graph", "relayoutData")])
+def scrub_waterfall_replay_row(relayout_data):
+    timestamp_ms = replay_timestamp_from_relayout(relayout_data)
+    replay = select_recorded_doa_at_time(web_interface, timestamp_ms)
+    if replay is None:
+        return None
+
+    update_waterfall_control_shapes(web_interface, waterfall_fig)
+    app.push_mods(
+        {
+            "body_doa_replay_status": {"children": replay["status"]},
+        }
+    )
+    if replay["has_result"]:
+        plot_replay_doa(
+            app,
+            web_interface,
+            replay["doa_thetas"],
+            replay["doa_result"],
+            replay["doa"],
+        )
+    return None
+
+
+@app.callback_shared(None, [Input(component_id="btn-follow-live", component_property="n_clicks")])
+def follow_live_btn(n_clicks):
+    if n_clicks:
+        follow_live_doa()
 
 
 # Enable custom input fields

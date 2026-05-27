@@ -254,6 +254,18 @@ iframe{
 .combined_doa_value {
   max-width: 390px;
 }
+.combined_replay_hint {
+  color: #bdc3c7;
+  font-size: 0.9em;
+  margin: 0 8px 10px;
+}
+.combined_replay_status {
+  color: #f1c40f;
+  margin: 10px 0;
+}
+.combined_follow_live {
+  margin-bottom: 10px;
+}
 
 /*Mobile Properties*/
 @media screen and (max-width: 1072px) {

@@ -45,15 +45,21 @@ def display_page(pathname):
             "header_inactive",
         ]
     elif pathname == "/spectrum":
+        web_interface.waterfall_replay_active = False
+        web_interface.waterfall_replay_timestamp_ms = None
         web_interface.module_signal_processor.en_spectrum = True
         web_interface.reset_spectrum_graph_flag = True
         return [spectrum_page.layout, "header_inactive", "header_active", "header_inactive", "header_inactive"]
     elif pathname == "/doa":
+        web_interface.waterfall_replay_active = False
+        web_interface.waterfall_replay_timestamp_ms = None
         web_interface.module_signal_processor.en_spectrum = False
         web_interface.reset_doa_graph_flag = True
         plot_doa(app, web_interface, doa_fig)
         return [generate_doa_page.layout, "header_inactive", "header_inactive", "header_active", "header_inactive"]
     elif pathname == "/combined":
+        web_interface.waterfall_replay_active = False
+        web_interface.waterfall_replay_timestamp_ms = None
         web_interface.module_signal_processor.en_spectrum = True
         web_interface.reset_spectrum_graph_flag = True
         web_interface.reset_doa_graph_flag = True

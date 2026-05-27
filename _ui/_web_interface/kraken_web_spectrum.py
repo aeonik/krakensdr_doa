@@ -2,6 +2,11 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from variables import figure_font_size, trace_colors, x, y
+from vfo_interactions import (
+    WATERFALL_HISTORY_ROWS,
+    populate_waterfall_history_figure,
+    update_spectrum_control_shape,
+)
 
 
 def init_spectrum_fig(web_interface, fig_layout, trace_colors):
@@ -92,6 +97,7 @@ def init_spectrum_fig(web_interface, fig_layout, trace_colors):
 
     spectrum_fig.update_layout(margin=go.layout.Margin(b=5, t=0), hoverdistance=10000)
     spectrum_fig.update(layout_showlegend=False)
+    update_spectrum_control_shape(web_interface, spectrum_fig)
 
     return spectrum_fig
 
@@ -143,6 +149,8 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
 
         waterfall_fig.data[0]["x"] = x
         waterfall_fig.update_xaxes(tickfont_size=1, range=[np.min(x), np.max(x)], showgrid=False)
+        update_spectrum_control_shape(web_interface, spectrum_fig)
+        populate_waterfall_history_figure(web_interface, waterfall_fig)
 
         web_interface.reset_spectrum_graph_flag = False
         app.push_mods(
@@ -193,10 +201,17 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
             spectrum_fig.data[m - 1]["y"] = web_interface.spectrum[m, :]
 
         z = web_interface.spectrum[1, :]
+        update_spectrum_control_shape(web_interface, spectrum_fig)
         app.push_mods(
             {
                 "spectrum-graph": {"figure": spectrum_fig},
                 # Add up spectrum for waterfall
-                "waterfall-graph": {"extendData": [dict(z=[[z]]), [0], 50]},
+                "waterfall-graph": {
+                    "extendData": [
+                        dict(z=[[z]], y=[[web_interface.daq_timestamp_ms]]),
+                        [0],
+                        WATERFALL_HISTORY_ROWS,
+                    ]
+                },
             }
         )
