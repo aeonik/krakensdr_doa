@@ -24,6 +24,19 @@ from variables import (
 from vfo_interactions import capture_waterfall_snapshot
 
 RED_COLOR = {"color": "#e74c3c"}
+COMBINED_DOA_UPDATE_INTERVAL_MS = 1000
+
+
+def _combined_doa_update_due(web_interface):
+    if web_interface.pathname != "/combined":
+        return True
+
+    last_update_ms = getattr(web_interface, "_combined_doa_update_timestamp_ms", 0)
+    if web_interface.daq_timestamp_ms - last_update_ms < COMBINED_DOA_UPDATE_INTERVAL_MS:
+        return False
+
+    web_interface._combined_doa_update_timestamp_ms = web_interface.daq_timestamp_ms
+    return True
 
 
 def read_config_file_dict(config_fname=daq_config_filename):
@@ -229,6 +242,7 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
         web_interface.pathname in ("/doa", "/combined")
         and doa_update_flag
         and not web_interface.waterfall_replay_active
+        and _combined_doa_update_due(web_interface)
     ):
         plot_doa(app, web_interface, doa_fig)
 
