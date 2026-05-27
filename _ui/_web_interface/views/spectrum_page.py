@@ -20,6 +20,8 @@ layout = html.Div(
                     style={"width": "100%", "height": "65%"},
                     figure=waterfall_fig,  # waterfall fig remains unchanged always due to slow speed to update entire graph #fig_dummy #spectrum_fig #fig_dummy
                 ),
+                dcc.Store(id="spectrum-live-update", data=None),
+                html.Div(id="spectrum-live-update-sink", style={"display": "none"}),
             ],
             style={"width": "100%", "height": "80vh"},
         ),

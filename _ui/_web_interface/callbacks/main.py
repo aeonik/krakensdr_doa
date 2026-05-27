@@ -656,6 +656,80 @@ app.clientside_callback(
 )
 
 
+app.clientside_callback(
+    """
+    function(payload) {
+        var container = document.getElementById("spectrum-graph");
+        var graph = container && container.querySelector(".js-plotly-plot");
+        if (!payload || !graph || typeof Plotly === "undefined") {
+            return "";
+        }
+
+        graph.__krakenSpectrumPending = payload;
+        if (graph.__krakenSpectrumApplying) {
+            return "";
+        }
+
+        graph.__krakenSpectrumApplying = true;
+        function applyNext() {
+            var update = graph.__krakenSpectrumPending;
+            graph.__krakenSpectrumPending = null;
+            if (!update) {
+                graph.__krakenSpectrumApplying = false;
+                return;
+            }
+
+            var chain = Promise.resolve();
+            if (update.trace_indices && update.trace_indices.length && update.y) {
+                chain = chain.then(function() {
+                    var restyle = {y: update.y};
+                    if (update.x) {
+                        restyle.x = update.x;
+                    }
+                    return Plotly.restyle(graph, restyle, update.trace_indices);
+                });
+            }
+
+            if (update.line_updates && update.line_updates.length) {
+                chain = chain.then(function() {
+                    return Plotly.restyle(
+                        graph,
+                        {
+                            "line.color": update.line_updates.map(function(item) { return item.color; }),
+                            "line.width": update.line_updates.map(function(item) { return item.width; })
+                        },
+                        update.line_updates.map(function(item) { return item.index; })
+                    );
+                });
+            }
+
+            if (update.annotation_updates && update.annotation_updates.length) {
+                chain = chain.then(function() {
+                    var relayout = {};
+                    update.annotation_updates.forEach(function(item) {
+                        if (Object.prototype.hasOwnProperty.call(item, "x")) {
+                            relayout["annotations[" + item.index + "].x"] = item.x;
+                        }
+                        if (Object.prototype.hasOwnProperty.call(item, "text")) {
+                            relayout["annotations[" + item.index + "].text"] = item.text;
+                        }
+                    });
+                    return Plotly.relayout(graph, relayout);
+                });
+            }
+
+            chain.then(applyNext, applyNext);
+        }
+
+        applyNext();
+        return "";
+    }
+    """,
+    Output("spectrum-live-update-sink", "children"),
+    [Input("spectrum-live-update", "data")],
+)
+
+
 # Enable custom input fields
 @app.callback(
     [Output("customx", "style"), Output("customy", "style"), Output("antspacing", "style")],

@@ -103,6 +103,71 @@ def init_spectrum_fig(web_interface, fig_layout, trace_colors):
     return spectrum_fig
 
 
+def _visible_trace_indices(spectrum_fig, spectrum_rows):
+    visible_indices = []
+    for trace_index in range(min(len(spectrum_fig.data), spectrum_rows)):
+        visible = spectrum_fig.data[trace_index].visible
+        if visible is None or visible is True:
+            visible_indices.append(trace_index)
+    return visible_indices
+
+
+def _spectrum_x_signature(x):
+    if not np.size(x):
+        return None
+    return (int(np.size(x)), float(x[0]), float(x[-1]))
+
+
+def _spectrum_live_update_payload(web_interface, spectrum_fig, x):
+    spectrum_rows = np.size(web_interface.spectrum, 0) - 1
+    trace_indices = _visible_trace_indices(spectrum_fig, spectrum_rows)
+    payload = {
+        "sequence": int(web_interface.daq_frame_index),
+        "trace_indices": trace_indices,
+        "y": [web_interface.spectrum[trace_index + 1, :].tolist() for trace_index in trace_indices],
+        "annotation_updates": [],
+        "line_updates": [],
+    }
+
+    x_signature = _spectrum_x_signature(x)
+    if x_signature != getattr(web_interface, "_spectrum_live_x_signature", None):
+        payload["x"] = [x.tolist() for _ in trace_indices]
+        web_interface._spectrum_live_x_signature = x_signature
+
+    for i in range(web_interface.module_signal_processor.active_vfos):
+        max_index = web_interface.spectrum[web_interface.module_receiver.M + (i * 2 + 1), :].argmax()
+        reverse_spectrum = web_interface.spectrum[web_interface.module_receiver.M + (i * 2 + 1), ::-1]
+        max_index_reverse = reverse_spectrum.argmax()
+        max_index_reverse = len(reverse_spectrum) - max_index_reverse - 1
+        max_index_center = (max_index + max_index_reverse) // 2
+
+        max_x = float(x[max_index_center])
+        doa = web_interface.max_doas_list[i]
+        if web_interface._doa_fig_type == "Compass":
+            doa = (360 - doa + web_interface.compass_offset) % 360
+
+        payload["annotation_updates"].append({"index": i, "x": max_x})
+        payload["annotation_updates"].append(
+            {
+                "index": web_interface.module_signal_processor.max_vfos + i,
+                "x": max_x,
+                "text": str(doa) + "°",
+            }
+        )
+
+        width = 3 if web_interface.selected_vfo == i else 0
+        color = "green" if web_interface.squelch_update[i] else "red"
+        payload["line_updates"].append(
+            {
+                "index": web_interface.module_receiver.M + (i * 2),
+                "color": color,
+                "width": width,
+            }
+        )
+
+    return payload
+
+
 def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
     # if spectrum_fig == None:
     if web_interface.reset_spectrum_graph_flag:
@@ -152,6 +217,7 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
         waterfall_fig.update_xaxes(tickfont_size=1, range=[np.min(x), np.max(x)], showgrid=False)
         update_spectrum_control_shape(web_interface, spectrum_fig)
         populate_waterfall_history_figure(web_interface, waterfall_fig)
+        web_interface._spectrum_live_x_signature = _spectrum_x_signature(x)
 
         web_interface.reset_spectrum_graph_flag = False
         app.push_mods(
@@ -203,9 +269,10 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
 
         z = web_interface.spectrum[1, :]
         update_spectrum_control_shape(web_interface, spectrum_fig)
+        spectrum_live_update = _spectrum_live_update_payload(web_interface, spectrum_fig, x)
         app.push_mods(
             {
-                "spectrum-graph": {"figure": spectrum_fig},
+                "spectrum-live-update": {"data": spectrum_live_update},
                 # Add up spectrum for waterfall
                 "waterfall-graph": {
                     "extendData": [
