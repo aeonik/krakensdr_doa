@@ -33,7 +33,7 @@ layout = html.Div(
                 dcc.Store(id="waterfall-replay-selection", data=None),
                 dcc.Store(id="waterfall-replay-request", data=None),
                 dcc.Store(id="waterfall-replay-click", data=None),
-                dcc.Interval(id="waterfall-replay-bind-timer", interval=250, max_intervals=40),
+                dcc.Interval(id="waterfall-replay-bind-timer", interval=250, max_intervals=240),
                 html.Button(id="waterfall-replay-click-trigger", style={"display": "none"}),
                 html.Div(id="waterfall-replay-bind-sink", style={"display": "none"}),
                 html.Div(id="waterfall-replay-marker-sink", style={"display": "none"}),
