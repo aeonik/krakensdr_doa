@@ -36,18 +36,14 @@ def init_waterfall(web_interface):
         )
     )
     waterfall_fig.add_trace(
-        go.Heatmapgl(
-            x=waterfall_init_x,
+        go.Scattergl(
+            x=[],
             y=[],
-            z=[],
-            zmin=0,
-            zmax=1,
-            showscale=False,
+            mode="lines",
+            line={"color": "rgba(30, 220, 100, 0.8)", "width": 5},
             hoverinfo="skip",
-            colorscale=[
-                [0, "rgba(0, 190, 70, 0.18)"],
-                [1, "rgba(0, 190, 70, 0.18)"],
-            ],
+            showlegend=False,
+            name="Monitored VFO",
         )
     )
 
@@ -60,6 +56,8 @@ def init_waterfall(web_interface):
     waterfall_fig.update_layout(
         margin=go.layout.Margin(t=5),
         hoverdistance=10000,
+        dragmode="select",
+        selectdirection="v",
     )  # Set hoverdistance to 1000 seems to be a hack that fixed clickData events not always firing
     update_waterfall_control_shapes(web_interface, waterfall_fig)
     waterfall_fig.layout.meta = {"max_history_rows": WATERFALL_HISTORY_ROWS}

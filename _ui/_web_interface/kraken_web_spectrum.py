@@ -6,7 +6,7 @@ from vfo_interactions import (
     WATERFALL_HISTORY_ROWS,
     populate_waterfall_history_figure,
     update_spectrum_control_shape,
-    waterfall_band_row,
+    waterfall_band_segment,
 )
 
 
@@ -149,7 +149,6 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
                 spectrum_fig.layout.annotations[web_interface.module_signal_processor.max_vfos + i]["visible"] = False
 
         waterfall_fig.data[0]["x"] = x
-        waterfall_fig.data[1]["x"] = x
         waterfall_fig.update_xaxes(tickfont_size=1, range=[np.min(x), np.max(x)], showgrid=False)
         update_spectrum_control_shape(web_interface, spectrum_fig)
         populate_waterfall_history_figure(web_interface, waterfall_fig)
@@ -203,11 +202,6 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
             spectrum_fig.data[m - 1]["y"] = web_interface.spectrum[m, :]
 
         z = web_interface.spectrum[1, :]
-        band_z = (
-            waterfall_band_row(x, web_interface.waterfall_history[-1])
-            if web_interface.waterfall_history
-            else [None for _ in x]
-        )
         update_spectrum_control_shape(web_interface, spectrum_fig)
         app.push_mods(
             {
@@ -215,10 +209,23 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
                 # Add up spectrum for waterfall
                 "waterfall-graph": {
                     "extendData": [
-                        dict(z=[[z], [band_z]], y=[[web_interface.daq_timestamp_ms], [web_interface.daq_timestamp_ms]]),
-                        [0, 1],
+                        dict(z=[[z]], y=[[web_interface.daq_timestamp_ms]]),
+                        [0],
                         WATERFALL_HISTORY_ROWS,
                     ]
                 },
             }
         )
+        if web_interface.waterfall_history:
+            band_x, band_y = waterfall_band_segment(web_interface.waterfall_history[-1])
+            app.push_mods(
+                {
+                    "waterfall-graph": {
+                        "extendData": [
+                            dict(x=[band_x], y=[band_y]),
+                            [1],
+                            WATERFALL_HISTORY_ROWS * 3,
+                        ]
+                    }
+                }
+            )

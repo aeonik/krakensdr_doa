@@ -48,7 +48,7 @@ def replay_boundary_shape(timestamp_ms):
         "x1": 1,
         "y0": timestamp_ms,
         "y1": timestamp_ms,
-        "editable": True,
+        "editable": False,
         "line": {"color": "rgb(255, 206, 0)", "width": 3},
         "layer": "above",
     }
@@ -136,18 +136,25 @@ def capture_waterfall_snapshot(web_interface):
     )
 
 
-def waterfall_band_row(frequencies, history_row):
+def waterfall_band_segment(history_row):
     lower_hz = history_row["vfo_center_hz"] - history_row["vfo_bw_hz"] / 2
     upper_hz = history_row["vfo_center_hz"] + history_row["vfo_bw_hz"] / 2
-    return [1 if lower_hz <= frequency <= upper_hz else None for frequency in frequencies]
+    timestamp_ms = history_row["timestamp_ms"]
+    return [lower_hz, upper_hz, None], [timestamp_ms, timestamp_ms, None]
 
 
 def populate_waterfall_history_figure(web_interface, waterfall_fig):
     rows = list(web_interface.waterfall_history)
     waterfall_fig.data[0]["z"] = [row["spectrum"] for row in rows]
     waterfall_fig.data[0]["y"] = [row["timestamp_ms"] for row in rows]
-    waterfall_fig.data[1]["z"] = [waterfall_band_row(waterfall_fig.data[0]["x"], row) for row in rows]
-    waterfall_fig.data[1]["y"] = [row["timestamp_ms"] for row in rows]
+    band_x = []
+    band_y = []
+    for row in rows:
+        segment_x, segment_y = waterfall_band_segment(row)
+        band_x.extend(segment_x)
+        band_y.extend(segment_y)
+    waterfall_fig.data[1]["x"] = band_x
+    waterfall_fig.data[1]["y"] = band_y
     update_waterfall_control_shapes(web_interface, waterfall_fig)
 
 
@@ -161,25 +168,26 @@ def _timestamp_ms(value):
     return int(timestamp.timestamp() * 1000)
 
 
-def replay_interval_from_relayout(web_interface, relayout_data):
-    if not relayout_data or web_interface.waterfall_replay_interval_ms is None:
+def replay_interval_from_selection(web_interface, selected_data):
+    if not selected_data or not web_interface.waterfall_history:
         return None
 
-    interval_ms = list(web_interface.waterfall_replay_interval_ms)
-    edited = False
-    for index in range(2):
-        for field in ("y0", "y1"):
-            key = f"shapes[{index}].{field}"
-            if key in relayout_data:
-                interval_ms[index] = _timestamp_ms(relayout_data[key])
-                edited = True
-                break
-    if "shapes" in relayout_data and len(relayout_data["shapes"]) >= 2:
-        for index in range(2):
-            if "y0" in relayout_data["shapes"][index]:
-                interval_ms[index] = _timestamp_ms(relayout_data["shapes"][index]["y0"])
-                edited = True
-    return tuple(interval_ms) if edited else None
+    selection_range = selected_data.get("range", {}).get("y")
+    if selection_range and len(selection_range) == 2:
+        interval_ms = tuple(sorted(_timestamp_ms(value) for value in selection_range))
+        if interval_ms[0] != interval_ms[1]:
+            return interval_ms
+
+    point_timestamps = [
+        _timestamp_ms(point["y"])
+        for point in selected_data.get("points", [])
+        if point.get("y") is not None
+    ]
+    if not point_timestamps:
+        return None
+    if len(point_timestamps) == 1:
+        return _selected_row_interval(web_interface, point_timestamps[0])
+    return min(point_timestamps), max(point_timestamps)
 
 
 def _selected_row_interval(web_interface, timestamp_ms):

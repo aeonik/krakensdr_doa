@@ -43,8 +43,7 @@ from variables import (
 )
 from vfo_interactions import (
     apply_spectrum_shape_edit,
-    populate_waterfall_history_figure,
-    replay_interval_from_relayout,
+    replay_interval_from_selection,
     select_recorded_doa_interval,
     select_recorded_doa_near_time,
     update_spectrum_control_shape,
@@ -433,8 +432,7 @@ def clear_cache_btn(input_value):
 def click_to_set_freq_spectrum(click_data):
     output = set_clicked(web_interface, click_data)
     update_spectrum_control_shape(web_interface, spectrum_fig)
-    populate_waterfall_history_figure(web_interface, waterfall_fig)
-    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}, "waterfall-graph": {"figure": waterfall_fig}})
+    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}})
     web_interface.save_configuration()
     return output
 
@@ -449,28 +447,13 @@ def click_to_set_waterfall_spectrum(click_data):
         if replay is None:
             return None
 
-        populate_waterfall_history_figure(web_interface, waterfall_fig)
-        app.push_mods(
-            {
-                "waterfall-graph": {"figure": waterfall_fig},
-                "body_doa_replay_status": {"children": replay["status"]},
-            }
-        )
-        if replay["has_result"]:
-            plot_replay_doa(
-                app,
-                web_interface,
-                replay["doa_thetas"],
-                replay["doa_result"],
-                replay["doa"],
-            )
+        show_replay_selection(replay)
         return None
 
     click_data["points"][0]["curveNumber"] = 0
     output = set_clicked(web_interface, click_data)
     update_spectrum_control_shape(web_interface, spectrum_fig)
-    populate_waterfall_history_figure(web_interface, waterfall_fig)
-    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}, "waterfall-graph": {"figure": waterfall_fig}})
+    app.push_mods({"spectrum-graph": {"figure": spectrum_fig}})
     web_interface.save_configuration()
     return output
 
@@ -482,13 +465,11 @@ def drag_to_set_vfo_window(relayout_data):
         return None
 
     update_spectrum_control_shape(web_interface, spectrum_fig)
-    populate_waterfall_history_figure(web_interface, waterfall_fig)
     app.push_mods(
         {
             f"vfo_{update['index']}_freq": {"value": update["center_mhz"]},
             f"vfo_{update['index']}_bw": {"value": update["bandwidth_hz"]},
             "spectrum-graph": {"figure": spectrum_fig},
-            "waterfall-graph": {"figure": waterfall_fig},
         }
     )
     web_interface.save_configuration()
@@ -498,10 +479,10 @@ def drag_to_set_vfo_window(relayout_data):
 def follow_live_doa():
     web_interface.waterfall_replay_active = False
     web_interface.waterfall_replay_interval_ms = None
-    populate_waterfall_history_figure(web_interface, waterfall_fig)
+    update_waterfall_control_shapes(web_interface, waterfall_fig)
     app.push_mods(
         {
-            "waterfall-graph": {"figure": waterfall_fig},
+            "waterfall-replay-selection": {"data": None},
             "body_doa_replay_status": {"children": "Live DoA"},
         }
     )
@@ -509,16 +490,11 @@ def follow_live_doa():
         plot_doa(app, web_interface, doa_fig)
 
 
-@app.callback_shared(None, [Input("waterfall-graph", "relayoutData")])
-def adjust_waterfall_replay_interval(relayout_data):
-    interval_ms = replay_interval_from_relayout(web_interface, relayout_data)
-    replay = select_recorded_doa_interval(web_interface, interval_ms)
-    if replay is None:
-        return None
-
+def show_replay_selection(replay):
     update_waterfall_control_shapes(web_interface, waterfall_fig)
     app.push_mods(
         {
+            "waterfall-replay-selection": {"data": list(web_interface.waterfall_replay_interval_ms)},
             "body_doa_replay_status": {"children": replay["status"]},
         }
     )
@@ -530,6 +506,19 @@ def adjust_waterfall_replay_interval(relayout_data):
             replay["doa_result"],
             replay["doa"],
         )
+
+
+@app.callback_shared(None, [Input("waterfall-graph", "selectedData")])
+def select_waterfall_replay_interval(selected_data):
+    if web_interface.pathname != "/combined":
+        return None
+
+    interval_ms = replay_interval_from_selection(web_interface, selected_data)
+    replay = select_recorded_doa_interval(web_interface, interval_ms)
+    if replay is None:
+        return None
+
+    show_replay_selection(replay)
     return None
 
 
@@ -537,6 +526,41 @@ def adjust_waterfall_replay_interval(relayout_data):
 def follow_live_btn(n_clicks):
     if n_clicks:
         follow_live_doa()
+
+
+app.clientside_callback(
+    """
+    function(interval) {
+        var container = document.getElementById("waterfall-graph");
+        var graph = container && container.querySelector(".js-plotly-plot");
+        if (!graph || typeof Plotly === "undefined") {
+            return "";
+        }
+
+        var shapes = [];
+        if (interval && interval.length === 2) {
+            shapes = interval.map(function(timestamp) {
+                return {
+                    type: "line",
+                    xref: "paper",
+                    yref: "y",
+                    x0: 0,
+                    x1: 1,
+                    y0: timestamp,
+                    y1: timestamp,
+                    editable: false,
+                    line: {color: "rgb(255, 206, 0)", width: 3},
+                    layer: "above"
+                };
+            });
+        }
+        Plotly.relayout(graph, {shapes: shapes});
+        return "";
+    }
+    """,
+    Output("waterfall-replay-marker-sink", "children"),
+    [Input("waterfall-replay-selection", "data")],
+)
 
 
 # Enable custom input fields

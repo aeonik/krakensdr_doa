@@ -23,13 +23,15 @@ layout = html.Div(
                     id="waterfall-graph",
                     className="combined_waterfall_graph",
                     figure=waterfall_fig,
-                    config={"edits": {"shapePosition": True}, "displaylogo": False},
+                    config={"displaylogo": False},
                 ),
                 html.Div(
-                    "Click a waterfall row to select its recorded DoA result. "
-                    "Drag either yellow horizontal line to average a longer signal interval.",
+                    "Click a waterfall row for one recorded DoA result, or drag vertically "
+                    "to average the interval between the yellow lines.",
                     className="combined_replay_hint",
                 ),
+                dcc.Store(id="waterfall-replay-selection", data=None),
+                html.Div(id="waterfall-replay-marker-sink", style={"display": "none"}),
             ],
             className="combined_spectrum_panel",
         ),
