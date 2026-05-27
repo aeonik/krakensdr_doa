@@ -520,10 +520,83 @@ def select_waterfall_replay_interval(interval_ms):
     return None
 
 
+@app.callback_shared(None, [Input("waterfall-replay-click", "data")])
+def select_waterfall_replay_click(timestamp_ms):
+    if web_interface.pathname != "/combined" or timestamp_ms is None:
+        return None
+
+    replay = select_recorded_doa_near_time(web_interface, timestamp_ms)
+    if replay is None:
+        return None
+
+    show_replay_selection(replay)
+    return None
+
+
 @app.callback_shared(None, [Input(component_id="btn-follow-live", component_property="n_clicks")])
 def follow_live_btn(n_clicks):
     if n_clicks:
         follow_live_doa()
+
+
+app.clientside_callback(
+    """
+    function(_) {
+        var container = document.getElementById("waterfall-graph");
+        var graph = container && container.querySelector(".js-plotly-plot");
+        if (!graph || graph.__krakenReplayClickBound) {
+            return "";
+        }
+        graph.__krakenReplayClickBound = true;
+
+        var pointerStart = null;
+        graph.addEventListener("mousedown", function(event) {
+            if (event.button === 0 && event.target.classList.contains("nsewdrag")) {
+                pointerStart = {x: event.clientX, y: event.clientY};
+            }
+        }, true);
+        graph.addEventListener("mouseup", function(event) {
+            if (!pointerStart || !event.target.classList.contains("nsewdrag")) {
+                pointerStart = null;
+                return;
+            }
+            var distance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
+            pointerStart = null;
+            if (distance > 4) {
+                return;
+            }
+
+            var axis = graph._fullLayout.yaxis;
+            var bounds = graph.getBoundingClientRect();
+            var dateString = axis.p2d(event.clientY - bounds.top - axis._offset);
+            var normalized = String(dateString).replace(/(\\.\\d{3})\\d+/, "$1");
+            var timestamp = new Date(normalized).getTime();
+            if (!Number.isFinite(timestamp)) {
+                return;
+            }
+            window.krakenWaterfallReplayClickTimestamp = timestamp;
+            document.getElementById("waterfall-replay-click-trigger").click();
+        }, true);
+        return "";
+    }
+    """,
+    Output("waterfall-replay-bind-sink", "children"),
+    [Input("waterfall-replay-bind-timer", "n_intervals")],
+)
+
+
+app.clientside_callback(
+    """
+    function(n_clicks) {
+        if (!n_clicks || !Number.isFinite(window.krakenWaterfallReplayClickTimestamp)) {
+            return null;
+        }
+        return window.krakenWaterfallReplayClickTimestamp;
+    }
+    """,
+    Output("waterfall-replay-click", "data"),
+    [Input("waterfall-replay-click-trigger", "n_clicks")],
+)
 
 
 app.clientside_callback(
