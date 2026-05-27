@@ -228,6 +228,33 @@ iframe{
   display: inline-block;
 }
 
+.combined_page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 10px;
+}
+.combined_spectrum_panel {
+  flex: 3 1 650px;
+  min-width: 0;
+}
+.combined_doa_panel {
+  flex: 2 1 420px;
+  min-width: 0;
+}
+.combined_spectrum_graph {
+  height: 35vh;
+}
+.combined_waterfall_graph {
+  height: 40vh;
+}
+.combined_doa_graph {
+  height: 70vh;
+}
+.combined_doa_value {
+  max-width: 390px;
+}
+
 /*Mobile Properties*/
 @media screen and (max-width: 1072px) {
   .card{
@@ -235,6 +262,11 @@ iframe{
     padding: 5px;
     margin: 20px auto;
     float: none;
+  }
+  .combined_spectrum_graph,
+  .combined_waterfall_graph,
+  .combined_doa_graph {
+    height: 48vh;
   }
 }
 

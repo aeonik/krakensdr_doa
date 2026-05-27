@@ -18,6 +18,7 @@ layout = html.Div(
                 html.A("Configuration", className="header_active", id="header_config", href="/config"),
                 html.A("Spectrum", className="header_inactive", id="header_spectrum", href="/spectrum"),
                 html.A("DoA Estimation", className="header_inactive", id="header_doa", href="/doa"),
+                html.A("Spectrum + DoA", className="header_inactive", id="header_combined", href="/combined"),
                 html.Div(
                     [
                         html.A("TAK", className="header_inactive", id="header_tak", href="#", n_clicks=0),

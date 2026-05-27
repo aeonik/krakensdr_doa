@@ -218,11 +218,11 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
         web_interface.pathname == "/config" or web_interface.pathname == "/" or web_interface.pathname == "/init"
     ) and daq_status_update_flag:
         update_daq_status(app, web_interface)
-    elif web_interface.pathname == "/spectrum" and spectrum_update_flag:
+    elif web_interface.pathname in ("/spectrum", "/combined") and spectrum_update_flag:
         plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig)
     # or (web_interface.pathname == "/doa" and
     # web_interface.reset_doa_graph_flag):
-    elif web_interface.pathname == "/doa" and doa_update_flag:
+    if web_interface.pathname in ("/doa", "/combined") and doa_update_flag:
         plot_doa(app, web_interface, doa_fig)
 
     web_interface.dsp_timer = Timer(0.01, fetch_dsp_data, args=(app, web_interface, spectrum_fig, waterfall_fig))
