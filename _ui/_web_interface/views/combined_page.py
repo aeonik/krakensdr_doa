@@ -31,6 +31,7 @@ layout = html.Div(
                     className="combined_replay_hint",
                 ),
                 dcc.Store(id="waterfall-replay-selection", data=None),
+                dcc.Store(id="waterfall-replay-request", data=None),
                 html.Div(id="waterfall-replay-marker-sink", style={"display": "none"}),
             ],
             className="combined_spectrum_panel",

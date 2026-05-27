@@ -168,28 +168,6 @@ def _timestamp_ms(value):
     return int(timestamp.timestamp() * 1000)
 
 
-def replay_interval_from_selection(web_interface, selected_data):
-    if not selected_data or not web_interface.waterfall_history:
-        return None
-
-    selection_range = selected_data.get("range", {}).get("y")
-    if selection_range and len(selection_range) == 2:
-        interval_ms = tuple(sorted(_timestamp_ms(value) for value in selection_range))
-        if interval_ms[0] != interval_ms[1]:
-            return interval_ms
-
-    point_timestamps = [
-        _timestamp_ms(point["y"])
-        for point in selected_data.get("points", [])
-        if point.get("y") is not None
-    ]
-    if not point_timestamps:
-        return None
-    if len(point_timestamps) == 1:
-        return _selected_row_interval(web_interface, point_timestamps[0])
-    return min(point_timestamps), max(point_timestamps)
-
-
 def _selected_row_interval(web_interface, timestamp_ms):
     rows = list(web_interface.waterfall_history)
     selected_index = min(range(len(rows)), key=lambda index: abs(rows[index]["timestamp_ms"] - timestamp_ms))

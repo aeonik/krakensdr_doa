@@ -43,7 +43,6 @@ from variables import (
 )
 from vfo_interactions import (
     apply_spectrum_shape_edit,
-    replay_interval_from_selection,
     select_recorded_doa_interval,
     select_recorded_doa_near_time,
     update_spectrum_control_shape,
@@ -508,12 +507,11 @@ def show_replay_selection(replay):
         )
 
 
-@app.callback_shared(None, [Input("waterfall-graph", "selectedData")])
-def select_waterfall_replay_interval(selected_data):
+@app.callback_shared(None, [Input("waterfall-replay-request", "data")])
+def select_waterfall_replay_interval(interval_ms):
     if web_interface.pathname != "/combined":
         return None
 
-    interval_ms = replay_interval_from_selection(web_interface, selected_data)
     replay = select_recorded_doa_interval(web_interface, interval_ms)
     if replay is None:
         return None
@@ -526,6 +524,28 @@ def select_waterfall_replay_interval(selected_data):
 def follow_live_btn(n_clicks):
     if n_clicks:
         follow_live_doa()
+
+
+app.clientside_callback(
+    """
+    function(selection) {
+        if (!selection || !selection.range || !selection.range.y || selection.range.y.length !== 2) {
+            return null;
+        }
+
+        var interval = selection.range.y.map(function(value) {
+            if (typeof value === "number") {
+                return value;
+            }
+            var normalized = String(value).replace(/(\\.\\d{3})\\d+/, "$1");
+            return new Date(normalized).getTime();
+        });
+        return interval.every(Number.isFinite) ? interval : null;
+    }
+    """,
+    Output("waterfall-replay-request", "data"),
+    [Input("waterfall-graph", "selectedData")],
+)
 
 
 app.clientside_callback(

@@ -58,6 +58,7 @@ def init_waterfall(web_interface):
         hoverdistance=10000,
         dragmode="select",
         selectdirection="v",
+        clickmode="event+select",
     )  # Set hoverdistance to 1000 seems to be a hack that fixed clickData events not always firing
     update_waterfall_control_shapes(web_interface, waterfall_fig)
     waterfall_fig.layout.meta = {"max_history_rows": WATERFALL_HISTORY_ROWS}
