@@ -6,8 +6,10 @@ from vfo_interactions import (
     WATERFALL_HISTORY_ROWS,
     populate_waterfall_history_figure,
     update_spectrum_control_shape,
-    waterfall_band_segment,
+    waterfall_band_trace_data,
 )
+
+WATERFALL_BAND_UPDATE_INTERVAL_MS = 1000
 
 
 def init_spectrum_fig(web_interface, fig_layout, trace_colors):
@@ -168,6 +170,19 @@ def _spectrum_live_update_payload(web_interface, spectrum_fig, x):
     return payload
 
 
+def _add_waterfall_band_update(web_interface, payload):
+    if not web_interface.waterfall_history:
+        return
+
+    last_update_ms = getattr(web_interface, "_waterfall_band_update_timestamp_ms", 0)
+    if web_interface.daq_timestamp_ms - last_update_ms < WATERFALL_BAND_UPDATE_INTERVAL_MS:
+        return
+
+    band_x, band_y = waterfall_band_trace_data(list(web_interface.waterfall_history))
+    payload["waterfall_band"] = {"x": band_x, "y": band_y}
+    web_interface._waterfall_band_update_timestamp_ms = web_interface.daq_timestamp_ms
+
+
 def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
     # if spectrum_fig == None:
     if web_interface.reset_spectrum_graph_flag:
@@ -270,6 +285,7 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
         z = web_interface.spectrum[1, :]
         update_spectrum_control_shape(web_interface, spectrum_fig)
         spectrum_live_update = _spectrum_live_update_payload(web_interface, spectrum_fig, x)
+        _add_waterfall_band_update(web_interface, spectrum_live_update)
         app.push_mods(
             {
                 "spectrum-live-update": {"data": spectrum_live_update},
@@ -283,16 +299,3 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
                 },
             }
         )
-        if web_interface.waterfall_history:
-            band_x, band_y = waterfall_band_segment(web_interface.waterfall_history[-1])
-            app.push_mods(
-                {
-                    "waterfall-graph": {
-                        "extendData": [
-                            dict(x=[band_x], y=[band_y]),
-                            [1],
-                            WATERFALL_HISTORY_ROWS * 3,
-                        ]
-                    }
-                }
-            )

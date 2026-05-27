@@ -718,6 +718,21 @@ app.clientside_callback(
                 });
             }
 
+            if (update.waterfall_band) {
+                chain = chain.then(function() {
+                    var waterfallContainer = document.getElementById("waterfall-graph");
+                    var waterfallGraph = waterfallContainer && waterfallContainer.querySelector(".js-plotly-plot");
+                    if (!waterfallGraph) {
+                        return null;
+                    }
+                    return Plotly.restyle(
+                        waterfallGraph,
+                        {x: [update.waterfall_band.x], y: [update.waterfall_band.y]},
+                        [1]
+                    );
+                });
+            }
+
             chain.then(applyNext, applyNext);
         }
 

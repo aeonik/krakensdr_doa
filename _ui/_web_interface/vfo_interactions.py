@@ -143,16 +143,21 @@ def waterfall_band_segment(history_row):
     return [lower_hz, upper_hz, None], [timestamp_ms, timestamp_ms, None]
 
 
-def populate_waterfall_history_figure(web_interface, waterfall_fig):
-    rows = list(web_interface.waterfall_history)
-    waterfall_fig.data[0]["z"] = [row["spectrum"] for row in rows]
-    waterfall_fig.data[0]["y"] = [row["timestamp_ms"] for row in rows]
+def waterfall_band_trace_data(rows):
     band_x = []
     band_y = []
     for row in rows:
         segment_x, segment_y = waterfall_band_segment(row)
         band_x.extend(segment_x)
         band_y.extend(segment_y)
+    return band_x, band_y
+
+
+def populate_waterfall_history_figure(web_interface, waterfall_fig):
+    rows = list(web_interface.waterfall_history)
+    waterfall_fig.data[0]["z"] = [row["spectrum"] for row in rows]
+    waterfall_fig.data[0]["y"] = [row["timestamp_ms"] for row in rows]
+    band_x, band_y = waterfall_band_trace_data(rows)
     waterfall_fig.data[1]["x"] = band_x
     waterfall_fig.data[1]["y"] = band_y
     update_waterfall_control_shapes(web_interface, waterfall_fig)
