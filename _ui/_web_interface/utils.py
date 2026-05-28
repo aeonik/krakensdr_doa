@@ -21,7 +21,6 @@ from variables import (
     daq_config_filename,
     doa_fig,
 )
-from vfo_interactions import capture_waterfall_snapshot
 
 RED_COLOR = {"color": "#e74c3c"}
 COMBINED_DOA_UPDATE_INTERVAL_MS = 1000
@@ -234,16 +233,10 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
     ) and daq_status_update_flag:
         update_daq_status(app, web_interface)
     elif web_interface.pathname in ("/spectrum", "/combined") and spectrum_update_flag:
-        capture_waterfall_snapshot(web_interface)
         plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig)
     # or (web_interface.pathname == "/doa" and
     # web_interface.reset_doa_graph_flag):
-    if (
-        web_interface.pathname in ("/doa", "/combined")
-        and doa_update_flag
-        and not web_interface.waterfall_replay_active
-        and _combined_doa_update_due(web_interface)
-    ):
+    if web_interface.pathname in ("/doa", "/combined") and doa_update_flag and _combined_doa_update_due(web_interface):
         plot_doa(app, web_interface, doa_fig)
 
     web_interface.dsp_timer = Timer(0.01, fetch_dsp_data, args=(app, web_interface, spectrum_fig, waterfall_fig))

@@ -2,16 +2,9 @@ import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
 from variables import figure_font_size, trace_colors, x, y
-from vfo_interactions import (
-    WATERFALL_HISTORY_ROWS,
-    populate_waterfall_history_figure,
-    update_spectrum_control_shape,
-    waterfall_band_trace_data,
-)
+from vfo_interactions import update_spectrum_control_shape
 
 SPECTRUM_LIVE_UPDATE_INTERVAL_MS = 1000
-WATERFALL_LIVE_UPDATE_INTERVAL_MS = 1000
-WATERFALL_BAND_UPDATE_INTERVAL_MS = 1000
 
 
 def init_spectrum_fig(web_interface, fig_layout, trace_colors):
@@ -172,47 +165,6 @@ def _spectrum_live_update_payload(web_interface, spectrum_fig, x):
     return payload
 
 
-def _add_waterfall_band_update(web_interface, payload):
-    if not web_interface.waterfall_history:
-        return
-
-    last_update_ms = getattr(web_interface, "_waterfall_band_update_timestamp_ms", 0)
-    if web_interface.daq_timestamp_ms - last_update_ms < WATERFALL_BAND_UPDATE_INTERVAL_MS:
-        return
-
-    band_x, band_y = waterfall_band_trace_data(list(web_interface.waterfall_history))
-    payload["waterfall_band"] = {"x": band_x, "y": band_y}
-    web_interface._waterfall_band_update_timestamp_ms = web_interface.daq_timestamp_ms
-
-
-def _append_pending_waterfall_row(web_interface, z):
-    pending = getattr(web_interface, "_pending_waterfall_rows", None)
-    if pending is None:
-        pending = {"z": [], "y": []}
-        web_interface._pending_waterfall_rows = pending
-
-    pending["z"].append(z.tolist())
-    pending["y"].append(int(web_interface.daq_timestamp_ms))
-
-
-def _pending_waterfall_extend_update(web_interface):
-    pending = getattr(web_interface, "_pending_waterfall_rows", None)
-    if not pending or not pending["z"]:
-        return None
-
-    last_update_ms = getattr(web_interface, "_waterfall_live_update_timestamp_ms", 0)
-    if web_interface.daq_timestamp_ms - last_update_ms < WATERFALL_LIVE_UPDATE_INTERVAL_MS:
-        return None
-
-    web_interface._pending_waterfall_rows = {"z": [], "y": []}
-    web_interface._waterfall_live_update_timestamp_ms = web_interface.daq_timestamp_ms
-    return [
-        dict(z=[pending["z"]], y=[pending["y"]]),
-        [0],
-        WATERFALL_HISTORY_ROWS,
-    ]
-
-
 def _spectrum_live_update_due(web_interface):
     last_update_ms = getattr(web_interface, "_spectrum_live_update_timestamp_ms", 0)
     if web_interface.daq_timestamp_ms - last_update_ms < SPECTRUM_LIVE_UPDATE_INTERVAL_MS:
@@ -269,12 +221,8 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
         waterfall_fig.data[0]["x"] = x
         waterfall_fig.update_xaxes(tickfont_size=1, range=[np.min(x), np.max(x)], showgrid=False)
         update_spectrum_control_shape(web_interface, spectrum_fig)
-        populate_waterfall_history_figure(web_interface, waterfall_fig)
         web_interface._spectrum_live_x_signature = _spectrum_x_signature(x)
         web_interface._spectrum_live_update_timestamp_ms = web_interface.daq_timestamp_ms
-        web_interface._waterfall_live_update_timestamp_ms = web_interface.daq_timestamp_ms
-        web_interface._waterfall_band_update_timestamp_ms = web_interface.daq_timestamp_ms
-        web_interface._pending_waterfall_rows = {"z": [], "y": []}
 
         web_interface.reset_spectrum_graph_flag = False
         app.push_mods(
@@ -326,16 +274,10 @@ def plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig):
 
         z = web_interface.spectrum[1, :]
         update_spectrum_control_shape(web_interface, spectrum_fig)
-        _append_pending_waterfall_row(web_interface, z)
-        app_updates = {}
-        waterfall_extend_update = _pending_waterfall_extend_update(web_interface)
-        if waterfall_extend_update is not None:
-            app_updates["waterfall-graph"] = {"extendData": waterfall_extend_update}
+        app_updates = {"waterfall-graph": {"extendData": [dict(z=[[z]]), [0], 50]}}
 
         if _spectrum_live_update_due(web_interface):
             spectrum_live_update = _spectrum_live_update_payload(web_interface, spectrum_fig, x)
-            _add_waterfall_band_update(web_interface, spectrum_live_update)
             app_updates["spectrum-live-update"] = {"data": spectrum_live_update}
 
-        if app_updates:
-            app.push_mods(app_updates)
+        app.push_mods(app_updates)

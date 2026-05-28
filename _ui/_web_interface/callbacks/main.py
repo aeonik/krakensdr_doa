@@ -15,7 +15,6 @@ from dash_devices.dependencies import Input, Output, State
 from kraken_sdr_receiver import ReceiverRTLSDR
 from kraken_sdr_signal_processor import SignalProcessor, xi
 from kraken_web_config import write_config_file_dict
-from kraken_web_doa import plot_doa, plot_replay_doa
 from kraken_web_spectrum import init_spectrum_fig
 from utils import (
     fetch_dsp_data,
@@ -34,7 +33,6 @@ from variables import (
     daq_start_filename,
     daq_stop_filename,
     daq_subsystem_path,
-    doa_fig,
     dsp_settings,
     fig_layout,
     root_path,
@@ -43,10 +41,7 @@ from variables import (
 )
 from vfo_interactions import (
     apply_spectrum_shape_edit,
-    select_recorded_doa_interval,
-    select_recorded_doa_near_time,
     update_spectrum_control_shape,
-    update_waterfall_control_shapes,
 )
 
 
@@ -438,15 +433,7 @@ def click_to_set_freq_spectrum(click_data):
 
 @app.callback_shared(None, [Input("waterfall-graph", "clickData")])
 def click_to_set_waterfall_spectrum(click_data):
-    if web_interface.pathname == "/combined":
-        if not click_data or not click_data.get("points"):
-            return None
-
-        replay = select_recorded_doa_near_time(web_interface, click_data["points"][0].get("y"))
-        if replay is None:
-            return None
-
-        show_replay_selection(replay)
+    if not click_data or not click_data.get("points"):
         return None
 
     click_data["points"][0]["curveNumber"] = 0
@@ -473,187 +460,6 @@ def drag_to_set_vfo_window(relayout_data):
     )
     web_interface.save_configuration()
     return None
-
-
-def follow_live_doa():
-    web_interface.waterfall_replay_active = False
-    web_interface.waterfall_replay_interval_ms = None
-    update_waterfall_control_shapes(web_interface, waterfall_fig)
-    app.push_mods(
-        {
-            "waterfall-replay-selection": {"data": None},
-            "body_doa_replay_status": {"children": "Live DoA"},
-        }
-    )
-    if web_interface.doa_results and np.size(web_interface.doa_results[0]):
-        plot_doa(app, web_interface, doa_fig)
-
-
-def show_replay_selection(replay):
-    update_waterfall_control_shapes(web_interface, waterfall_fig)
-    app.push_mods(
-        {
-            "waterfall-replay-selection": {"data": list(web_interface.waterfall_replay_interval_ms)},
-            "body_doa_replay_status": {"children": replay["status"]},
-        }
-    )
-    if replay["has_result"]:
-        plot_replay_doa(
-            app,
-            web_interface,
-            replay["doa_thetas"],
-            replay["doa_result"],
-            replay["doa"],
-        )
-
-
-@app.callback_shared(None, [Input("waterfall-replay-request", "data")])
-def select_waterfall_replay_interval(interval_ms):
-    if web_interface.pathname != "/combined":
-        return None
-
-    replay = select_recorded_doa_interval(web_interface, interval_ms)
-    if replay is None:
-        return None
-
-    show_replay_selection(replay)
-    return None
-
-
-@app.callback_shared(None, [Input("waterfall-replay-click", "data")])
-def select_waterfall_replay_click(timestamp_ms):
-    if web_interface.pathname != "/combined" or timestamp_ms is None:
-        return None
-
-    replay = select_recorded_doa_near_time(web_interface, timestamp_ms)
-    if replay is None:
-        return None
-
-    show_replay_selection(replay)
-    return None
-
-
-@app.callback_shared(None, [Input(component_id="btn-follow-live", component_property="n_clicks")])
-def follow_live_btn(n_clicks):
-    if n_clicks:
-        follow_live_doa()
-
-
-app.clientside_callback(
-    """
-    function(_) {
-        var container = document.getElementById("waterfall-graph");
-        var graph = container && container.querySelector(".js-plotly-plot");
-        if (!graph || graph.__krakenReplayClickBound) {
-            return "";
-        }
-        graph.__krakenReplayClickBound = true;
-
-        var pointerStart = null;
-        graph.addEventListener("mousedown", function(event) {
-            if (event.button === 0 && event.target.classList.contains("nsewdrag")) {
-                pointerStart = {x: event.clientX, y: event.clientY};
-            }
-        }, true);
-        graph.addEventListener("mouseup", function(event) {
-            if (!pointerStart || !event.target.classList.contains("nsewdrag")) {
-                pointerStart = null;
-                return;
-            }
-            var distance = Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y);
-            pointerStart = null;
-            if (distance > 4) {
-                return;
-            }
-
-            var axis = graph._fullLayout.yaxis;
-            var bounds = graph.getBoundingClientRect();
-            var dateString = axis.p2d(event.clientY - bounds.top - axis._offset);
-            var normalized = String(dateString).replace(/(\\.\\d{3})\\d+/, "$1");
-            var timestamp = new Date(normalized).getTime();
-            if (!Number.isFinite(timestamp)) {
-                return;
-            }
-            window.krakenWaterfallReplayClickTimestamp = timestamp;
-            document.getElementById("waterfall-replay-click-trigger").click();
-        }, true);
-        return "";
-    }
-    """,
-    Output("waterfall-replay-bind-sink", "children"),
-    [Input("waterfall-replay-bind-timer", "n_intervals")],
-)
-
-
-app.clientside_callback(
-    """
-    function(n_clicks) {
-        if (!n_clicks || !Number.isFinite(window.krakenWaterfallReplayClickTimestamp)) {
-            return null;
-        }
-        return window.krakenWaterfallReplayClickTimestamp;
-    }
-    """,
-    Output("waterfall-replay-click", "data"),
-    [Input("waterfall-replay-click-trigger", "n_clicks")],
-)
-
-
-app.clientside_callback(
-    """
-    function(selection) {
-        if (!selection || !selection.range || !selection.range.y || selection.range.y.length !== 2) {
-            return null;
-        }
-
-        var interval = selection.range.y.map(function(value) {
-            if (typeof value === "number") {
-                return value;
-            }
-            var normalized = String(value).replace(/(\\.\\d{3})\\d+/, "$1");
-            return new Date(normalized).getTime();
-        });
-        return interval.every(Number.isFinite) ? interval : null;
-    }
-    """,
-    Output("waterfall-replay-request", "data"),
-    [Input("waterfall-graph", "selectedData")],
-)
-
-
-app.clientside_callback(
-    """
-    function(interval) {
-        var container = document.getElementById("waterfall-graph");
-        var graph = container && container.querySelector(".js-plotly-plot");
-        if (!graph || typeof Plotly === "undefined") {
-            return "";
-        }
-
-        var shapes = [];
-        if (interval && interval.length === 2) {
-            shapes = interval.map(function(timestamp) {
-                return {
-                    type: "line",
-                    xref: "paper",
-                    yref: "y",
-                    x0: 0,
-                    x1: 1,
-                    y0: timestamp,
-                    y1: timestamp,
-                    editable: false,
-                    line: {color: "rgb(255, 206, 0)", width: 3},
-                    layer: "above"
-                };
-            });
-        }
-        Plotly.relayout(graph, {shapes: shapes});
-        return "";
-    }
-    """,
-    Output("waterfall-replay-marker-sink", "children"),
-    [Input("waterfall-replay-selection", "data")],
-)
 
 
 app.clientside_callback(
@@ -715,21 +521,6 @@ app.clientside_callback(
                         }
                     });
                     return Plotly.relayout(graph, relayout);
-                });
-            }
-
-            if (update.waterfall_band) {
-                chain = chain.then(function() {
-                    var waterfallContainer = document.getElementById("waterfall-graph");
-                    var waterfallGraph = waterfallContainer && waterfallContainer.querySelector(".js-plotly-plot");
-                    if (!waterfallGraph) {
-                        return null;
-                    }
-                    return Plotly.restyle(
-                        waterfallGraph,
-                        {x: [update.waterfall_band.x], y: [update.waterfall_band.y]},
-                        [1]
-                    );
                 });
             }
 

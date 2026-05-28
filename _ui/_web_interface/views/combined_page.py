@@ -25,19 +25,7 @@ layout = html.Div(
                     figure=waterfall_fig,
                     config={"displaylogo": False},
                 ),
-                html.Div(
-                    "Click a waterfall row for one recorded DoA result, or drag vertically "
-                    "to average the interval between the yellow lines.",
-                    className="combined_replay_hint",
-                ),
-                dcc.Store(id="waterfall-replay-selection", data=None),
-                dcc.Store(id="waterfall-replay-request", data=None),
-                dcc.Store(id="waterfall-replay-click", data=None),
                 dcc.Store(id="spectrum-live-update", data=None),
-                dcc.Interval(id="waterfall-replay-bind-timer", interval=250, max_intervals=240),
-                html.Button(id="waterfall-replay-click-trigger", style={"display": "none"}),
-                html.Div(id="waterfall-replay-bind-sink", style={"display": "none"}),
-                html.Div(id="waterfall-replay-marker-sink", style={"display": "none"}),
                 html.Div(id="spectrum-live-update-sink", style={"display": "none"}),
             ],
             className="combined_spectrum_panel",
@@ -52,8 +40,6 @@ layout = html.Div(
                     ],
                     className="field combined_doa_value",
                 ),
-                html.Div("Live DoA", id="body_doa_replay_status", className="combined_replay_status"),
-                html.Button("Follow Live", id="btn-follow-live", className="btn combined_follow_live"),
                 dcc.Graph(
                     id="doa-graph",
                     className="combined_doa_graph",
