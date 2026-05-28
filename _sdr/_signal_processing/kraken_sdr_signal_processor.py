@@ -79,6 +79,20 @@ DEFAULT_VFO_FIR_ORDER_FACTOR = int(2)
 DEFAULT_ROOT_MUSIC_STD_DEGREES = 1
 
 NEAR_ZERO = 1e-15
+TIMING_CSV_FIELDS = [
+    "timestamp_ms",
+    "cpi_index",
+    "receiver_ms",
+    "status_write_ms",
+    "global_decimation_ms",
+    "spectrum_ms",
+    "squelch_ms",
+    "channelize_ms",
+    "doa_ms",
+    "output_write_ms",
+    "queue_put_ms",
+    "total_frame_ms",
+]
 
 
 class SignalProcessor(threading.Thread):
@@ -235,6 +249,64 @@ class SignalProcessor(threading.Thread):
         self.number_of_correlated_sources = []
         self.snrs = []
         self.dropped_frames = 0
+        self.timing_csv_path = self._resolve_timing_csv_path()
+        self.timing_interval = self._resolve_timing_interval()
+        self._timing_frame_count = 0
+        self._timing_fd = self._open_timing_csv()
+
+    def _resolve_timing_csv_path(self):
+        timing_csv_path = os.getenv("KRAKEN_DSP_TIMING_CSV", "")
+        if timing_csv_path.lower() in ("1", "true", "yes", "on"):
+            timing_csv_path = os.path.join(shared_path, "dsp_timing.csv")
+        return timing_csv_path
+
+    def _resolve_timing_interval(self):
+        try:
+            return max(int(os.getenv("KRAKEN_DSP_TIMING_INTERVAL", "1")), 1)
+        except ValueError:
+            return 1
+
+    def _open_timing_csv(self):
+        if not self.timing_csv_path:
+            return None
+        try:
+            timing_dir = os.path.dirname(self.timing_csv_path)
+            if timing_dir:
+                Path(timing_dir).mkdir(parents=True, exist_ok=True)
+            timing_fd = open(self.timing_csv_path, "a+", buffering=1, encoding="utf-8")
+            if timing_fd.tell() == 0:
+                timing_fd.write(",".join(TIMING_CSV_FIELDS) + "\n")
+            return timing_fd
+        except OSError as error:
+            self.logger.error("Failed to open DSP timing CSV %s: %s", self.timing_csv_path, error)
+            return None
+
+    @staticmethod
+    def _empty_timing_sample():
+        return {field: 0.0 for field in TIMING_CSV_FIELDS}
+
+    @staticmethod
+    def _elapsed_ms(start_ns):
+        return (time.perf_counter_ns() - start_ns) / 1e6
+
+    def _write_timing_sample(self, timing_sample):
+        if self._timing_fd is None:
+            return
+
+        self._timing_frame_count += 1
+        if self._timing_frame_count % self.timing_interval:
+            return
+
+        timing_sample["timestamp_ms"] = self.module_receiver.iq_header.time_stamp
+        timing_sample["cpi_index"] = self.module_receiver.iq_header.cpi_index
+        row = []
+        for field in TIMING_CSV_FIELDS:
+            value = timing_sample[field]
+            if isinstance(value, float):
+                row.append(f"{value:.3f}")
+            else:
+                row.append(str(value))
+        self._timing_fd.write(",".join(row) + "\n")
 
     @property
     def vfo_demod_modes(self):
@@ -353,6 +425,8 @@ class SignalProcessor(threading.Thread):
             self.is_running = False
             time.sleep(1)
             while self.run_processing:
+                frame_start_ns = time.perf_counter_ns()
+                timing_sample = self._empty_timing_sample()
                 self.is_running = True
                 que_data_packet = []
 
@@ -360,10 +434,14 @@ class SignalProcessor(threading.Thread):
                     self.update_location_and_timestamp()
 
                 # -----> ACQUIRE NEW DATA FRAME <-----
+                receiver_start_ns = time.perf_counter_ns()
                 get_iq_failed = self.module_receiver.get_iq_online()
+                timing_sample["receiver_ms"] = self._elapsed_ms(receiver_start_ns)
 
                 start_time = time.time()
+                status_write_start_ns = time.perf_counter_ns()
                 self.save_processing_status()
+                timing_sample["status_write_ms"] = self._elapsed_ms(status_write_start_ns)
 
                 que_data_packet.append(["iq_header", self.module_receiver.iq_header])
                 self.logger.debug("IQ header has been put into the data que entity")
@@ -381,11 +459,9 @@ class SignalProcessor(threading.Thread):
 
                 if not self.module_receiver.iq_samples.size and get_iq_failed:
                     if not self.dropped_frames:
-                        logging.error(
-                            """The data frame was lost while processing was active!
+                        logging.error("""The data frame was lost while processing was active!
                             This might indicate issues with USB data cable or USB host,
-                            inadequate power supply, overloaded CPU, wrong host OS settings, etc."""
-                        )
+                            inadequate power supply, overloaded CPU, wrong host OS settings, etc.""")
                     self.dropped_frames += 1
                 elif en_proc:
                     self.timestamp = self.module_receiver.iq_header.time_stamp
@@ -407,6 +483,7 @@ class SignalProcessor(threading.Thread):
                         int(self.dsp_decimation), 1
                     )  # max(int(self.phasetest[0]), 1) #ps_len // 65536 #int(self.phasetest[0]) + 1
 
+                    global_decimation_start_ns = time.perf_counter_ns()
                     if global_decimation_factor > 1:
                         self.processed_signal = signal.decimate(
                             self.processed_signal,
@@ -415,9 +492,11 @@ class SignalProcessor(threading.Thread):
                             ftype="fir",
                         )
                         sampling_freq = sampling_freq // global_decimation_factor
+                    timing_sample["global_decimation_ms"] = self._elapsed_ms(global_decimation_start_ns)
 
                     self.data_ready = True
 
+                    spectrum_start_ns = time.perf_counter_ns()
                     if self.spectrum_fig_type == "Single":
                         m = 0
                         N = self.spectrum_window_size
@@ -473,6 +552,7 @@ class SignalProcessor(threading.Thread):
                             )
                             self.spectrum[1 + m, :] = fft.fftshift(10 * np.log10(Pxx_den))
                         self.spectrum[0, :] = fft.fftshift(f)
+                    timing_sample["spectrum_ms"] = self._elapsed_ms(spectrum_start_ns)
 
                     max_amplitude = np.max(self.spectrum[1, :])  # Max amplitude out of all 5 channels
                     que_data_packet.append(["max_amplitude", max_amplitude])
@@ -504,7 +584,9 @@ class SignalProcessor(threading.Thread):
                             real_freqs = self.module_receiver.daq_center_freq - relative_freqs
                             measured_spec = self.spectrum[1, :]
 
+                            squelch_start_ns = time.perf_counter_ns()
                             self.calculate_squelch(sampling_freq, N, measured_spec, real_freqs)
+                            timing_sample["squelch_ms"] = self._elapsed_ms(squelch_start_ns)
 
                             for i in range(active_vfos):
                                 # If chanenl freq is out of bounds for the current tuned bandwidth, reset to the middle freq
@@ -593,6 +675,7 @@ class SignalProcessor(threading.Thread):
                                         decimation_factor = int(sampling_freq / decimate_sampling_freq)
 
                                     fir_order_factor = max(self.vfo_fir_order_factor[i], DEFAULT_VFO_FIR_ORDER_FACTOR)
+                                    channelize_start_ns = time.perf_counter_ns()
                                     vfo_channel = channelize(
                                         self.processed_signal,
                                         freq,
@@ -600,6 +683,7 @@ class SignalProcessor(threading.Thread):
                                         fir_order_factor,
                                         sampling_freq,
                                     )
+                                    timing_sample["channelize_ms"] += self._elapsed_ms(channelize_start_ns)
                                     iq_channel = vfo_channel[1]
 
                                     # Method to check IQ diffs when noise source forced ON
@@ -607,7 +691,9 @@ class SignalProcessor(threading.Thread):
                                     # print("IQ DIFFS: " + str(iq_diffs))
                                     # print("IQ DIFFS ANGLE: " + str(np.rad2deg(np.angle(iq_diffs))))
                                     #
+                                    doa_start_ns = time.perf_counter_ns()
                                     theta_0 = self.estimate_DOA(vfo_channel, self.vfo_freq[i])
+                                    timing_sample["doa_ms"] += self._elapsed_ms(doa_start_ns)
 
                                     if not numba_isfinite(self.DOA):
                                         logging.error("""Estimated DOA is not finite.""")
@@ -749,6 +835,7 @@ class SignalProcessor(threading.Thread):
                     self.latency = daq_cpi
                     self.processing_time = int(1000 * (time.time() - start_time))
 
+                    output_write_start_ns = time.perf_counter_ns()
                     if self.data_ready and self.theta_0_list:
                         # Do Kraken App first as currently its the only one supporting multi-vfo out
                         if self.DOA_data_format != "Kerberos App":
@@ -811,7 +898,7 @@ class SignalProcessor(threading.Thread):
                             self.snrs[0],
                         )
 
-                        if self.DOA_data_format == "Kraken Pro Local" or self.DOA_data_format == "Kraken Pro Remote" :
+                        if self.DOA_data_format == "Kraken Pro Local" or self.DOA_data_format == "Kraken Pro Remote":
                             # for multi VFOs: send each VFO as a single Message
 
                             for j, freq in enumerate(self.freq_list):
@@ -902,6 +989,7 @@ class SignalProcessor(threading.Thread):
                             pass
                         else:
                             self.logger.error(f"Invalid DOA Result data format: {self.DOA_data_format}")
+                    timing_sample["output_write_ms"] = self._elapsed_ms(output_write_start_ns)
 
                 stop_time = time.time()
 
@@ -919,6 +1007,7 @@ class SignalProcessor(threading.Thread):
 
                 # Put data into buffer, but if there is no data because its a cal/trig wait frame etc, then only write if the buffer is empty
                 # Otherwise just discard the data so that we don't overwrite good DATA frames.
+                queue_put_start_ns = time.perf_counter_ns()
                 try:
                     self.data_que.put(
                         que_data_packet, False
@@ -926,6 +1015,9 @@ class SignalProcessor(threading.Thread):
                 except Exception:
                     # Discard data, UI couldn't consume fast enough
                     pass
+                timing_sample["queue_put_ms"] = self._elapsed_ms(queue_put_start_ns)
+                timing_sample["total_frame_ms"] = self._elapsed_ms(frame_start_ns)
+                self._write_timing_sample(timing_sample)
 
     def estimate_DOA(self, processed_signal, vfo_freq):
         """

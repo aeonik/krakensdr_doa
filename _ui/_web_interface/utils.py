@@ -228,16 +228,23 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
         pass
         # Handle task here and call q.task_done()
 
-    if (
-        web_interface.pathname == "/config" or web_interface.pathname == "/" or web_interface.pathname == "/init"
-    ) and daq_status_update_flag:
-        update_daq_status(app, web_interface)
-    elif web_interface.pathname in ("/spectrum", "/combined") and spectrum_update_flag:
-        plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig)
-    # or (web_interface.pathname == "/doa" and
-    # web_interface.reset_doa_graph_flag):
-    if web_interface.pathname in ("/doa", "/combined") and doa_update_flag and _combined_doa_update_due(web_interface):
-        plot_doa(app, web_interface, doa_fig)
+    try:
+        if (
+            web_interface.pathname == "/config" or web_interface.pathname == "/" or web_interface.pathname == "/init"
+        ) and daq_status_update_flag:
+            update_daq_status(app, web_interface)
+        elif web_interface.pathname in ("/spectrum", "/combined") and spectrum_update_flag:
+            plot_spectrum(app, web_interface, spectrum_fig, waterfall_fig)
+        # or (web_interface.pathname == "/doa" and
+        # web_interface.reset_doa_graph_flag):
+        if (
+            web_interface.pathname in ("/doa", "/combined")
+            and doa_update_flag
+            and _combined_doa_update_due(web_interface)
+        ):
+            plot_doa(app, web_interface, doa_fig)
+    except Exception:
+        web_interface.logger.exception("Failed to push DSP data to the web UI")
 
     web_interface.dsp_timer = Timer(0.01, fetch_dsp_data, args=(app, web_interface, spectrum_fig, waterfall_fig))
     web_interface.dsp_timer.start()

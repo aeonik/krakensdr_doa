@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import queue
 import time
 
@@ -17,10 +18,10 @@ from variables import (
 # isort: on
 
 from dash_devices.dependencies import Input
-from kraken_sdr_receiver import ReceiverRTLSDR
 
 # Import built-in modules
 from kraken_sdr_signal_processor import SignalProcessor
+from receiver_source import make_receiver, receiver_source_from_settings
 from utils import read_config_file_dict, settings_change_watcher
 
 
@@ -55,15 +56,23 @@ class WebInterface:
         self.rx_data_que = queue.Queue(1)
 
         self.data_interface = dsp_settings.get("data_interface", "shmem")
+        self.receiver_source = receiver_source_from_settings(dsp_settings)
+        self.synthetic_receiver = self.receiver_source == "synthetic"
 
         default_center_frequency_mhz = 416.588
+        if self.synthetic_receiver:
+            default_center_frequency_mhz = 433.920
         # Instantiate and configure Kraken SDR modules
-        self.module_receiver = ReceiverRTLSDR(
-            data_que=self.rx_data_que, data_interface=self.data_interface, logging_level=self.logging_level
+        self.module_receiver = make_receiver(
+            data_que=self.rx_data_que,
+            settings=dsp_settings,
+            data_interface=self.data_interface,
+            logging_level=self.logging_level,
         )
-        self.module_receiver.daq_center_freq = (
-            float(dsp_settings.get("center_freq", default_center_frequency_mhz)) * 10**6
-        )
+        if "center_freq" in dsp_settings or self.receiver_source == "real":
+            self.module_receiver.daq_center_freq = (
+                float(dsp_settings.get("center_freq", default_center_frequency_mhz)) * 10**6
+            )
         self.module_receiver.daq_rx_gain = (
             float(dsp_settings.get("uniform_gain", 15.7))
             if dsp_settings.get("uniform_gain", 15.7) != "Auto"
@@ -77,9 +86,15 @@ class WebInterface:
         self.module_signal_processor = SignalProcessor(
             data_que=self.sp_data_que, module_receiver=self.module_receiver, logging_level=self.logging_level
         )
-        self.module_signal_processor.DOA_ant_alignment = dsp_settings.get("ant_arrangement", "UCA")
+        default_ant_arrangement = "ULA" if self.synthetic_receiver else "UCA"
+        self.module_signal_processor.DOA_ant_alignment = dsp_settings.get("ant_arrangement", default_ant_arrangement)
         self.module_signal_processor.doa_measure = self._doa_fig_type
-        self.ant_spacing_meters = float(dsp_settings.get("ant_spacing_meters", 0.21))
+        default_ant_spacing_meters = 0.21
+        if self.synthetic_receiver:
+            d_over_lambda = float(os.getenv("KRAKEN_SYNTHETIC_D_OVER_LAMBDA", 0.5))
+            default_ant_spacing_meters = (300 / (self.module_receiver.daq_center_freq / 10**6)) * d_over_lambda
+        self.ant_spacing_meters = float(dsp_settings.get("ant_spacing_meters", default_ant_spacing_meters))
+        center_freq_mhz = self.module_receiver.daq_center_freq / 10**6
 
         if self.module_signal_processor.DOA_ant_alignment == "UCA":
             self.module_signal_processor.DOA_UCA_radius_m = self.ant_spacing_meters
@@ -89,14 +104,10 @@ class WebInterface:
                 * self.ant_spacing_meters
                 * np.sqrt(1 - np.cos(np.deg2rad(360 / self.module_signal_processor.channel_number)))
             )
-            self.module_signal_processor.DOA_inter_elem_space = inter_elem_spacing / (
-                300 / float(dsp_settings.get("center_freq", 100.0))
-            )
+            self.module_signal_processor.DOA_inter_elem_space = inter_elem_spacing / (300 / center_freq_mhz)
         else:
             self.module_signal_processor.DOA_UCA_radius_m = np.Infinity
-            self.module_signal_processor.DOA_inter_elem_space = self.ant_spacing_meters / (
-                300 / float(dsp_settings.get("center_freq", 100.0))
-            )
+            self.module_signal_processor.DOA_inter_elem_space = self.ant_spacing_meters / (300 / center_freq_mhz)
 
         self.module_signal_processor.ula_direction = dsp_settings.get("ula_direction", "Both")
         self.module_signal_processor.DOA_algorithm = dsp_settings.get("doa_method", "MUSIC")
@@ -108,12 +119,8 @@ class WebInterface:
         self.custom_array_y_meters = np.float_(
             dsp_settings.get("custom_array_y_meters", "0.00,-0.20,-0.12,0.12,0.20").split(",")
         )
-        self.module_signal_processor.custom_array_x = self.custom_array_x_meters / (
-            300 / float(dsp_settings.get("center_freq", 100.0))
-        )
-        self.module_signal_processor.custom_array_y = self.custom_array_y_meters / (
-            300 / float(dsp_settings.get("center_freq", 100.0))
-        )
+        self.module_signal_processor.custom_array_x = self.custom_array_x_meters / (300 / center_freq_mhz)
+        self.module_signal_processor.custom_array_y = self.custom_array_y_meters / (300 / center_freq_mhz)
         self.module_signal_processor.array_offset = int(dsp_settings.get("array_offset", 0))
 
         self.module_signal_processor.en_DOA_estimation = dsp_settings.get("en_doa", True)
@@ -188,7 +195,7 @@ class WebInterface:
         self.daq_sample_delay_sync = 0
         self.daq_iq_sync = 0
         self.daq_noise_source_state = 0
-        self.daq_center_freq = float(dsp_settings.get("center_freq", 100.0))
+        self.daq_center_freq = float(dsp_settings.get("center_freq", self.module_receiver.daq_center_freq / 10**6))
         self.daq_adc_fs = 0  # "-"
         self.daq_fs = 0  # "-"
         self.daq_cpi = 0  # "-"
@@ -280,6 +287,8 @@ class WebInterface:
             self.module_receiver.daq_rx_gain if self.module_receiver.daq_rx_gain != AUTO_GAIN_VALUE else "Auto"
         )
         data["data_interface"] = dsp_settings.get("data_interface", "shmem")
+        if "receiver_source" in dsp_settings:
+            data["receiver_source"] = self.receiver_source
         data["default_ip"] = dsp_settings.get("default_ip", "0.0.0.0")
 
         # Remote Control

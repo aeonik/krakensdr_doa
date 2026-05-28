@@ -1,116 +1,136 @@
 import numpy as np
 import plotly.graph_objects as go
-from variables import figure_font_size, x, y
+from variables import doa_fig, figure_font_size, x, y
 
 
-def push_doa_display(app, web_interface, thetas, result, doa, suffix=""):
-    update_data = dict(x=[thetas], y=[result])
+def _has_doa_result(web_interface):
+    return (
+        web_interface.doa_thetas is not None
+        and web_interface.doa_results
+        and web_interface.doa_results[0].size > 0
+        and web_interface.doas
+    )
+
+
+def _display_data(web_interface, thetas, result, doa, suffix=""):
     doa_max_str = str(doa) + "°" + suffix
 
     if web_interface._doa_fig_type == "Polar":
         thetas = np.append(thetas, thetas[0])
         result = np.append(result, result[0])
-        update_data = dict(theta=[thetas], r=[result])
     elif web_interface._doa_fig_type == "Compass":
         thetas = np.append(thetas, thetas[0])
         result = np.append(result, result[0])
         doa_max_str = str((360 - doa + web_interface.compass_offset) % 360) + "°" + suffix
-        update_data = dict(theta=[(360 - thetas + web_interface.compass_offset) % 360], r=[result])
+        thetas = (360 - thetas + web_interface.compass_offset) % 360
+
+    return thetas, result, doa_max_str
+
+
+def _configure_doa_figure(web_interface, doa_fig, thetas, result):
+    doa_fig.data = []
+
+    if web_interface._doa_fig_type == "Linear":
+        doa_fig.add_trace(
+            go.Scattergl(
+                x=thetas,
+                y=result,
+            )
+        )
+
+        doa_fig.update_xaxes(
+            title_text="Incident angle [deg]",
+            color="rgba(255,255,255,1)",
+            title_font_size=20,
+            tickfont_size=figure_font_size,
+            mirror=True,
+            ticks="outside",
+            showline=True,
+        )
+        doa_fig.update_yaxes(
+            title_text="Amplitude [dB]",
+            color="rgba(255,255,255,1)",
+            title_font_size=20,
+            tickfont_size=figure_font_size,
+            mirror=True,
+            ticks="outside",
+            showline=True,
+        )
+    elif web_interface._doa_fig_type == "Polar":
+        doa_fig.add_trace(
+            go.Scatterpolar(
+                theta=thetas,
+                r=result,
+                name="DOA Angle",
+                fill="toself",
+            )
+        )
+
+        doa_fig.update_layout(
+            polar=dict(
+                radialaxis_tickfont_size=figure_font_size,
+                angularaxis=dict(rotation=90, tickfont_size=figure_font_size),
+            )
+        )
+    elif web_interface._doa_fig_type == "Compass":
+        doa_fig.add_trace(
+            go.Scatterpolar(
+                theta=thetas,
+                r=result,
+                name="DOA Angle",
+                fill="toself",
+            )
+        )
+
+        doa_fig.update_layout(
+            polar=dict(
+                radialaxis_tickfont_size=figure_font_size,
+                angularaxis=dict(
+                    rotation=90 + web_interface.compass_offset,
+                    direction="clockwise",
+                    tickfont_size=figure_font_size,
+                    tickmode="array",
+                    tickvals=[0, 45, 90, 135, 180, 225, 270, 315],
+                    ticktext=["N", "NE", "E", "SE", "S", "SW", "W", "NW"],
+                ),
+            )
+        )
+
+
+def push_doa_display(app, web_interface, doa_fig, thetas, result, doa, suffix=""):
+    thetas, result, doa_max_str = _display_data(web_interface, thetas, result, doa, suffix)
+    _configure_doa_figure(web_interface, doa_fig, thetas, result)
 
     app.push_mods(
         {
-            "doa-graph": {"extendData": [update_data, [0], len(thetas)]},
+            "doa-graph": {"figure": doa_fig},
             "body_doa_max": {"children": doa_max_str},
         }
     )
 
 
 def plot_replay_doa(app, web_interface, thetas, result, doa):
-    push_doa_display(app, web_interface, thetas, result, doa, " (replay)")
+    push_doa_display(app, web_interface, doa_fig, thetas, result, doa, " (replay)")
 
 
 def plot_doa(app, web_interface, doa_fig):
     if web_interface.reset_doa_graph_flag:
-        doa_fig.data = []
-        # Just generate with junk data initially, as the spectrum array may not
-        # be ready yet if we have sqeulching active etc.
-        if True:  # web_interface.doa_thetas is not None:
-            # --- Linear plot ---
-            if web_interface._doa_fig_type == "Linear":
-                # Plot traces
-                doa_fig.add_trace(
-                    go.Scattergl(
-                        x=x,  # web_interface.doa_thetas,
-                        y=y,
-                    )
-                )
+        if _has_doa_result(web_interface):
+            thetas, result, _ = _display_data(
+                web_interface,
+                web_interface.doa_thetas,
+                web_interface.doa_results[0],
+                web_interface.doas[0],
+            )
+        else:
+            thetas = x
+            result = y
 
-                doa_fig.update_xaxes(
-                    title_text="Incident angle [deg]",
-                    color="rgba(255,255,255,1)",
-                    title_font_size=20,
-                    tickfont_size=figure_font_size,
-                    mirror=True,
-                    ticks="outside",
-                    showline=True,
-                )
-                doa_fig.update_yaxes(
-                    title_text="Amplitude [dB]",
-                    color="rgba(255,255,255,1)",
-                    title_font_size=20,
-                    tickfont_size=figure_font_size,
-                    # range=[-5, 5],
-                    mirror=True,
-                    ticks="outside",
-                    showline=True,
-                )
-            # --- Polar plot ---
-            elif web_interface._doa_fig_type == "Polar":
-                label = "DOA Angle"  # web_interface.doa_labels[i]
-                doa_fig.add_trace(
-                    go.Scatterpolargl(
-                        theta=x,  # web_interface.doa_thetas,
-                        r=y,  # doa_result,
-                        name=label,
-                        fill="toself",
-                    )
-                )
-
-                doa_fig.update_layout(
-                    polar=dict(
-                        radialaxis_tickfont_size=figure_font_size,
-                        angularaxis=dict(rotation=90, tickfont_size=figure_font_size),
-                    )
-                )
-
-            # --- Compass  ---
-            elif web_interface._doa_fig_type == "Compass":
-                doa_fig.update_layout(
-                    polar=dict(
-                        radialaxis_tickfont_size=figure_font_size,
-                        angularaxis=dict(
-                            rotation=90 + web_interface.compass_offset,
-                            direction="clockwise",
-                            tickfont_size=figure_font_size,
-                        ),
-                    )
-                )
-
-                label = "DOA Angle"
-
-                doa_fig.add_trace(
-                    go.Scatterpolargl(
-                        theta=x,  # (360-web_interface.doa_thetas+web_interface.compass_offset)%360,
-                        r=y,  # doa_result,
-                        name=label,
-                        # line = dict(color = doa_trace_colors[web_interface.doa_labels[i]]),
-                        fill="toself",
-                    )
-                )
+        _configure_doa_figure(web_interface, doa_fig, thetas, result)
 
         web_interface.reset_doa_graph_flag = False
     else:
-        if web_interface.doa_thetas is not None and web_interface.doa_results[0].size > 0:
+        if _has_doa_result(web_interface):
             thetas = web_interface.doa_thetas
             result = web_interface.doa_results[0]
-            push_doa_display(app, web_interface, thetas, result, web_interface.doas[0])
+            push_doa_display(app, web_interface, doa_fig, thetas, result, web_interface.doas[0])

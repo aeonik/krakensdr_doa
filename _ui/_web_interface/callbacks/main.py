@@ -12,10 +12,10 @@ from maindash import app, spectrum_fig, waterfall_fig, web_interface
 # isort: on
 
 from dash_devices.dependencies import Input, Output, State
-from kraken_sdr_receiver import ReceiverRTLSDR
 from kraken_sdr_signal_processor import SignalProcessor, xi
 from kraken_web_config import write_config_file_dict
 from kraken_web_spectrum import init_spectrum_fig
+from receiver_source import make_receiver, receiver_source_from_settings
 from utils import (
     fetch_dsp_data,
     fetch_gps_data,
@@ -1243,8 +1243,13 @@ def reconfig_daq_chain(input_value, freq, gain):
     logging_level = web_interface.logging_level
     data_interface = web_interface.data_interface
 
-    web_interface.module_receiver = ReceiverRTLSDR(
-        data_que=web_interface.rx_data_que, data_interface=data_interface, logging_level=logging_level
+    web_interface.receiver_source = receiver_source_from_settings(dsp_settings)
+    web_interface.synthetic_receiver = web_interface.receiver_source == "synthetic"
+    web_interface.module_receiver = make_receiver(
+        data_que=web_interface.rx_data_que,
+        settings=dsp_settings,
+        data_interface=data_interface,
+        logging_level=logging_level,
     )
     web_interface.module_receiver.daq_center_freq = daq_center_freq
     # settings.uniform_gain #daq_rx_gain
