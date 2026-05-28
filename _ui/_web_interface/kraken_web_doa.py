@@ -1,6 +1,15 @@
 import numpy as np
 import plotly.graph_objects as go
-from variables import doa_fig, figure_font_size, x, y
+from variables import doa_fig, figure_font_size
+
+DOA_ANGLE_MIN = 0
+DOA_ANGLE_MAX = 359
+DOA_LOG_MIN = -100
+DOA_LOG_MAX = 0
+
+
+def _empty_display_data():
+    return np.arange(DOA_ANGLE_MAX + 1), np.full(DOA_ANGLE_MAX + 1, DOA_LOG_MIN, dtype=float)
 
 
 def _has_doa_result(web_interface):
@@ -29,6 +38,7 @@ def _display_data(web_interface, thetas, result, doa, suffix=""):
 
 def _configure_doa_figure(web_interface, doa_fig, thetas, result):
     doa_fig.data = []
+    doa_fig.update_layout(uirevision="doa-fixed-scale", transition=dict(duration=0))
 
     if web_interface._doa_fig_type == "Linear":
         doa_fig.add_trace(
@@ -46,6 +56,8 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             mirror=True,
             ticks="outside",
             showline=True,
+            range=[DOA_ANGLE_MIN, DOA_ANGLE_MAX],
+            fixedrange=True,
         )
         doa_fig.update_yaxes(
             title_text="Amplitude [dB]",
@@ -55,6 +67,8 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             mirror=True,
             ticks="outside",
             showline=True,
+            range=[DOA_LOG_MIN, DOA_LOG_MAX],
+            fixedrange=True,
         )
     elif web_interface._doa_fig_type == "Polar":
         doa_fig.add_trace(
@@ -68,7 +82,11 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
 
         doa_fig.update_layout(
             polar=dict(
-                radialaxis_tickfont_size=figure_font_size,
+                radialaxis=dict(
+                    tickfont=dict(size=figure_font_size),
+                    range=[DOA_LOG_MIN, DOA_LOG_MAX],
+                    autorange=False,
+                ),
                 angularaxis=dict(rotation=90, tickfont_size=figure_font_size),
             )
         )
@@ -84,7 +102,11 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
 
         doa_fig.update_layout(
             polar=dict(
-                radialaxis_tickfont_size=figure_font_size,
+                radialaxis=dict(
+                    tickfont=dict(size=figure_font_size),
+                    range=[DOA_LOG_MIN, DOA_LOG_MAX],
+                    autorange=False,
+                ),
                 angularaxis=dict(
                     rotation=90 + web_interface.compass_offset,
                     direction="clockwise",
@@ -99,11 +121,18 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
 
 def push_doa_display(app, web_interface, doa_fig, thetas, result, doa, suffix=""):
     thetas, result, doa_max_str = _display_data(web_interface, thetas, result, doa, suffix)
-    _configure_doa_figure(web_interface, doa_fig, thetas, result)
+
+    if not doa_fig.data:
+        _configure_doa_figure(web_interface, doa_fig, thetas, result)
+        graph_update = {"figure": doa_fig}
+    elif web_interface._doa_fig_type == "Linear":
+        graph_update = {"extendData": [dict(x=[thetas], y=[result]), [0], len(thetas)]}
+    else:
+        graph_update = {"extendData": [dict(theta=[thetas], r=[result]), [0], len(thetas)]}
 
     app.push_mods(
         {
-            "doa-graph": {"figure": doa_fig},
+            "doa-graph": graph_update,
             "body_doa_max": {"children": doa_max_str},
         }
     )
@@ -123,8 +152,7 @@ def plot_doa(app, web_interface, doa_fig):
                 web_interface.doas[0],
             )
         else:
-            thetas = x
-            result = y
+            thetas, result = _empty_display_data()
 
         _configure_doa_figure(web_interface, doa_fig, thetas, result)
 
