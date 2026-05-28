@@ -120,6 +120,10 @@ def _auto_squelch_noise_floor_db(web_interface):
     return _bounded_noise_floor_db(squelch - offset, web_interface)
 
 
+def _latest_receiver_noise_floor_db(web_interface):
+    return _bounded_noise_floor_db(getattr(web_interface, "noise_floor_db", None), web_interface)
+
+
 def _spectrum_noise_floor_db(web_interface):
     spectrum = getattr(web_interface, "spectrum", None)
     if spectrum is None:
@@ -171,6 +175,7 @@ def _doa_result_noise_floor_db(web_interface):
 
 def estimate_doa_noise_floor_db(web_interface):
     for estimator in (
+        _latest_receiver_noise_floor_db,
         _auto_squelch_noise_floor_db,
         _spectrum_noise_floor_db,
         _doa_result_noise_floor_db,

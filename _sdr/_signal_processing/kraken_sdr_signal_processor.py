@@ -583,6 +583,10 @@ class SignalProcessor(threading.Thread):
                             relative_freqs = self.spectrum[0, ::-1]
                             real_freqs = self.module_receiver.daq_center_freq - relative_freqs
                             measured_spec = self.spectrum[1, :]
+                            finite_measured_spec = measured_spec[np.isfinite(measured_spec)]
+                            finite_measured_spec = finite_measured_spec[finite_measured_spec > -150]
+                            if finite_measured_spec.size:
+                                que_data_packet.append(["noise_floor", float(np.median(finite_measured_spec))])
 
                             squelch_start_ns = time.perf_counter_ns()
                             self.calculate_squelch(sampling_freq, N, measured_spec, real_freqs)

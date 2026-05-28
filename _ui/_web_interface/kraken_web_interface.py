@@ -236,6 +236,7 @@ class WebInterface:
         self.module_signal_processor.compass_offset = self.compass_offset
         self.daq_dsp_latency = 0  # [ms]
         self.max_amplitude = 0  # Used to help setting the threshold level of the squelch
+        self.noise_floor_db = None
         self.avg_powers = []
         self.squelch_update = []
         self.daq_timestamp_ms = 0

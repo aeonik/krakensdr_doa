@@ -186,6 +186,8 @@ def fetch_dsp_data(app, web_interface, spectrum_fig, waterfall_fig):
                 web_interface.daq_dsp_latency = data_entry[1] + web_interface.daq_cpi
             elif data_entry[0] == "max_amplitude":
                 web_interface.max_amplitude = data_entry[1]
+            elif data_entry[0] == "noise_floor":
+                web_interface.noise_floor_db = data_entry[1]
             elif data_entry[0] == "avg_powers":
                 avg_powers_str = ""
                 for avg_power in data_entry[1]:
