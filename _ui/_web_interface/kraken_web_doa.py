@@ -9,6 +9,9 @@ from variables import (
 
 DOA_ANGLE_MIN = 0
 DOA_ANGLE_MAX = 359
+SPECTRUM_PLACEHOLDER_MIN_DB = -150.0
+DOA_LOW_TAIL_FRACTION = 0.02
+DOA_LOW_TAIL_MIN_BINS = 5
 
 
 def _doa_log_range(web_interface):
@@ -42,17 +45,43 @@ def _has_doa_result(web_interface):
     )
 
 
-def estimate_doa_noise_floor_db(web_interface):
-    if not _has_doa_result(web_interface):
+def _finite_numeric_values(values):
+    values = np.asarray(values, dtype=float).ravel()
+    return values[np.isfinite(values)]
+
+
+def _active_vfo_index(web_interface):
+    processor = getattr(web_interface, "module_signal_processor", None)
+    if processor is None:
+        return 0
+
+    try:
+        active_vfos = max(int(getattr(processor, "active_vfos", 1)), 1)
+    except (TypeError, ValueError):
+        active_vfos = 1
+
+    try:
+        output_vfo = int(getattr(processor, "output_vfo", -1))
+    except (TypeError, ValueError):
+        output_vfo = -1
+    if 0 <= output_vfo < active_vfos:
+        return output_vfo
+
+    try:
+        selected_vfo = int(getattr(web_interface, "selected_vfo", 0))
+    except (TypeError, ValueError):
+        selected_vfo = 0
+    return min(max(selected_vfo, 0), active_vfos - 1)
+
+
+def _bounded_noise_floor_db(noise_floor, web_interface):
+    try:
+        noise_floor = float(noise_floor)
+    except (TypeError, ValueError):
         return None
 
-    result = np.asarray(web_interface.doa_results[0], dtype=float)
-    finite_result = result[np.isfinite(result)]
-    if finite_result.size == 0:
+    if not np.isfinite(noise_floor):
         return None
-
-    noise_floor = np.percentile(finite_result, 10)
-    noise_floor = float(np.floor(noise_floor))
 
     try:
         doa_log_max = float(web_interface.doa_plot_max_db)
@@ -62,7 +91,95 @@ def estimate_doa_noise_floor_db(web_interface):
     if noise_floor >= doa_log_max:
         noise_floor = doa_log_max - 1.0
 
-    return noise_floor
+    return float(np.floor(noise_floor))
+
+
+def _auto_squelch_noise_floor_db(web_interface):
+    processor = getattr(web_interface, "module_signal_processor", None)
+    if processor is None:
+        return None
+
+    vfo_index = _active_vfo_index(web_interface)
+
+    try:
+        mode = processor.vfo_squelch_mode[vfo_index]
+        squelch = float(processor.vfo_squelch[vfo_index])
+    except (AttributeError, IndexError, TypeError, ValueError):
+        return None
+
+    if mode == "Default":
+        mode = getattr(processor, "vfo_default_squelch_mode", "Manual")
+
+    if mode == "Auto":
+        offset = getattr(processor, "default_auto_db_offset", 5)
+    elif mode == "Auto Channel":
+        offset = getattr(processor, "default_auto_channel_db_offset", 3)
+    else:
+        return None
+
+    return _bounded_noise_floor_db(squelch - offset, web_interface)
+
+
+def _spectrum_noise_floor_db(web_interface):
+    spectrum = getattr(web_interface, "spectrum", None)
+    if spectrum is None:
+        return None
+
+    spectrum = np.asarray(spectrum, dtype=float)
+    if spectrum.ndim != 2 or spectrum.shape[0] < 2:
+        return None
+
+    processor = getattr(web_interface, "module_signal_processor", None)
+    if getattr(processor, "spectrum_fig_type", "Single") == "Single":
+        spectrum_rows = spectrum[1:2, :]
+    else:
+        channel_count = getattr(processor, "channel_number", 0)
+        if not channel_count:
+            channel_count = getattr(getattr(web_interface, "module_receiver", None), "M", 1)
+        try:
+            channel_count = max(int(channel_count), 1)
+        except (TypeError, ValueError):
+            channel_count = 1
+        spectrum_rows = spectrum[1 : min(1 + channel_count, spectrum.shape[0]), :]
+
+    finite_values = _finite_numeric_values(spectrum_rows)
+    measured_values = finite_values[finite_values > SPECTRUM_PLACEHOLDER_MIN_DB]
+    if measured_values.size == 0:
+        return None
+
+    return _bounded_noise_floor_db(np.median(measured_values), web_interface)
+
+
+def _doa_result_noise_floor_db(web_interface):
+    if not _has_doa_result(web_interface):
+        return None
+
+    finite_result = _finite_numeric_values(web_interface.doa_results[0])
+    if finite_result.size == 0:
+        return None
+
+    sorted_result = np.sort(finite_result)
+    low_tail_size = int(np.ceil(sorted_result.size * DOA_LOW_TAIL_FRACTION))
+    low_tail_size = min(sorted_result.size, max(DOA_LOW_TAIL_MIN_BINS, low_tail_size))
+    noise_floor = np.median(sorted_result[:low_tail_size])
+
+    if noise_floor > DEFAULT_DOA_PLOT_MIN_DB:
+        noise_floor = DEFAULT_DOA_PLOT_MIN_DB
+
+    return _bounded_noise_floor_db(noise_floor, web_interface)
+
+
+def estimate_doa_noise_floor_db(web_interface):
+    for estimator in (
+        _auto_squelch_noise_floor_db,
+        _spectrum_noise_floor_db,
+        _doa_result_noise_floor_db,
+    ):
+        noise_floor = estimator(web_interface)
+        if noise_floor is not None:
+            return noise_floor
+
+    return None
 
 
 def _display_data(web_interface, thetas, result, doa, suffix=""):
