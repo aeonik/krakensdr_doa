@@ -29,6 +29,10 @@ def _empty_display_data(web_interface):
     return np.arange(DOA_ANGLE_MAX + 1), np.full(DOA_ANGLE_MAX + 1, doa_log_min, dtype=float)
 
 
+def _doa_autoscale_enabled(web_interface):
+    return bool(getattr(web_interface, "doa_plot_autoscale", False))
+
+
 def _has_doa_result(web_interface):
     return (
         web_interface.doa_thetas is not None
@@ -55,9 +59,13 @@ def _display_data(web_interface, thetas, result, doa, suffix=""):
 
 def _configure_doa_figure(web_interface, doa_fig, thetas, result):
     doa_log_range = _doa_log_range(web_interface)
+    doa_autoscale = _doa_autoscale_enabled(web_interface)
 
     doa_fig.data = []
-    doa_fig.update_layout(uirevision="doa-fixed-scale", transition=dict(duration=0))
+    doa_fig.update_layout(
+        uirevision="doa-autoscale" if doa_autoscale else "doa-fixed-scale",
+        transition=dict(duration=0),
+    )
 
     if web_interface._doa_fig_type == "Linear":
         doa_fig.add_trace(
@@ -86,8 +94,9 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             mirror=True,
             ticks="outside",
             showline=True,
-            range=doa_log_range,
-            fixedrange=True,
+            range=None if doa_autoscale else doa_log_range,
+            autorange=True if doa_autoscale else False,
+            fixedrange=False if doa_autoscale else True,
         )
     elif web_interface._doa_fig_type == "Polar":
         doa_fig.add_trace(
@@ -103,8 +112,8 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             polar=dict(
                 radialaxis=dict(
                     tickfont=dict(size=figure_font_size),
-                    range=doa_log_range,
-                    autorange=False,
+                    range=None if doa_autoscale else doa_log_range,
+                    autorange=True if doa_autoscale else False,
                 ),
                 angularaxis=dict(rotation=90, tickfont_size=figure_font_size),
             )
@@ -123,8 +132,8 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             polar=dict(
                 radialaxis=dict(
                     tickfont=dict(size=figure_font_size),
-                    range=doa_log_range,
-                    autorange=False,
+                    range=None if doa_autoscale else doa_log_range,
+                    autorange=True if doa_autoscale else False,
                 ),
                 angularaxis=dict(
                     rotation=90 + web_interface.compass_offset,
@@ -161,10 +170,11 @@ def plot_replay_doa(app, web_interface, thetas, result, doa):
     push_doa_display(app, web_interface, doa_fig, thetas, result, doa, " (replay)")
 
 
-def plot_doa(app, web_interface, doa_fig):
+def plot_doa(app, web_interface, doa_fig, push_reset=False):
     if web_interface.reset_doa_graph_flag:
+        doa_max_str = "deg"
         if _has_doa_result(web_interface):
-            thetas, result, _ = _display_data(
+            thetas, result, doa_max_str = _display_data(
                 web_interface,
                 web_interface.doa_thetas,
                 web_interface.doa_results[0],
@@ -176,6 +186,13 @@ def plot_doa(app, web_interface, doa_fig):
         _configure_doa_figure(web_interface, doa_fig, thetas, result)
 
         web_interface.reset_doa_graph_flag = False
+        if push_reset:
+            app.push_mods(
+                {
+                    "doa-graph": {"figure": doa_fig},
+                    "body_doa_max": {"children": doa_max_str},
+                }
+            )
     else:
         if _has_doa_result(web_interface):
             thetas = web_interface.doa_thetas

@@ -14,6 +14,7 @@ from maindash import app, spectrum_fig, waterfall_fig, web_interface
 from dash_devices.dependencies import Input, Output, State
 from kraken_sdr_signal_processor import SignalProcessor, xi
 from kraken_web_config import write_config_file_dict
+from kraken_web_doa import plot_doa
 from kraken_web_spectrum import init_spectrum_fig
 from receiver_source import make_receiver, receiver_source_from_settings
 from utils import (
@@ -35,6 +36,7 @@ from variables import (
     daq_start_filename,
     daq_stop_filename,
     daq_subsystem_path,
+    doa_fig,
     dsp_settings,
     fig_layout,
     root_path,
@@ -44,6 +46,10 @@ from variables import (
 from vfo_interactions import (
     apply_spectrum_shape_edit,
     update_spectrum_control_shape,
+)
+from views.doa_autoscale_button import (
+    doa_autoscale_button_class,
+    doa_autoscale_button_text,
 )
 
 
@@ -422,6 +428,29 @@ def clear_cache_btn(input_value):
     root_path = os.path.dirname(os.path.dirname(os.path.dirname(current_path)))
     os.chdir(root_path)
     subprocess.Popen(["bash", "kraken_doa_start.sh", "-c"])  # ,
+
+
+@app.callback_shared(
+    None,
+    [Input(component_id="btn-doa-autoscale", component_property="n_clicks")],
+)
+def toggle_doa_autoscale_btn(n_clicks):
+    if not n_clicks:
+        return
+
+    web_interface.doa_plot_autoscale = not web_interface.doa_plot_autoscale
+    web_interface.reset_doa_graph_flag = True
+    web_interface.save_configuration()
+
+    app.push_mods(
+        {
+            "btn-doa-autoscale": {
+                "children": doa_autoscale_button_text(web_interface),
+                "className": doa_autoscale_button_class(web_interface),
+            }
+        }
+    )
+    plot_doa(app, web_interface, doa_fig, push_reset=True)
 
 
 @app.callback_shared(None, [Input("spectrum-graph", "clickData")])
@@ -1128,6 +1157,10 @@ def settings_change_refresh(toggle_value, pathname):
                 "doa_fig_type": {"value": web_interface._doa_fig_type},
                 "doa_plot_min_db": {"value": web_interface.doa_plot_min_db},
                 "doa_plot_max_db": {"value": web_interface.doa_plot_max_db},
+                "btn-doa-autoscale": {
+                    "children": doa_autoscale_button_text(web_interface),
+                    "className": doa_autoscale_button_class(web_interface),
+                },
                 "ula_direction": {"value": web_interface.module_signal_processor.ula_direction},
                 "body_ant_spacing_wavelength": {
                     "children": str(round(web_interface.module_signal_processor.DOA_inter_elem_space, 3))

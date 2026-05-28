@@ -251,6 +251,38 @@ iframe{
 .combined_doa_graph {
   height: 70vh;
 }
+.doa_toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 10px auto;
+  max-width: 580px;
+}
+.doa_toolbar .field {
+  width: auto;
+  margin: 0;
+}
+.doa_toolbar .field-label {
+  width: auto;
+  margin-right: 8px;
+}
+.doa_toolbar .field-body {
+  width: auto;
+  min-width: 50px;
+}
+.doa_autoscale_btn {
+  width: 160px;
+  height: 32px;
+  font-size: 14px;
+}
+.doa_autoscale_off {
+  background-color: #bdc3c7;
+}
+.doa_autoscale_on {
+  background-color: #7ccc63;
+}
 .combined_doa_value {
   max-width: 390px;
 }

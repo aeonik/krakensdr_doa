@@ -9,6 +9,7 @@ import numpy as np
 # isort: off
 from variables import (
     AUTO_GAIN_VALUE,
+    DEFAULT_DOA_PLOT_AUTOSCALE,
     DEFAULT_DOA_PLOT_MAX_DB,
     DEFAULT_DOA_PLOT_MIN_DB,
     DEFAULT_MAPPING_SERVER_ENDPOINT,
@@ -60,6 +61,7 @@ class WebInterface:
         if self.doa_plot_min_db >= self.doa_plot_max_db:
             self.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
             self.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
+        self.doa_plot_autoscale = bool(dsp_settings.get("doa_plot_autoscale", DEFAULT_DOA_PLOT_AUTOSCALE))
 
         # Que to communicate with the signal processing module
         self.sp_data_que = queue.Queue(1)
@@ -321,6 +323,7 @@ class WebInterface:
         data["doa_fig_type"] = self._doa_fig_type
         data["doa_plot_min_db"] = self.doa_plot_min_db
         data["doa_plot_max_db"] = self.doa_plot_max_db
+        data["doa_plot_autoscale"] = self.doa_plot_autoscale
         data["en_peak_hold"] = self.module_signal_processor.en_peak_hold
         data["expected_num_of_sources"] = self.module_signal_processor.DOA_expected_num_of_sources
 
@@ -404,6 +407,7 @@ class WebInterface:
         data["doa_fig_type"] = "Linear"
         data["doa_plot_min_db"] = DEFAULT_DOA_PLOT_MIN_DB
         data["doa_plot_max_db"] = DEFAULT_DOA_PLOT_MAX_DB
+        data["doa_plot_autoscale"] = DEFAULT_DOA_PLOT_AUTOSCALE
         data["en_peak_hold"] = False
         data["expected_num_of_sources"] = 1
 

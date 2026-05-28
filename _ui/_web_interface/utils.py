@@ -16,6 +16,7 @@ from variables import (
     AGC_WARNING_DISABLED_STYLE,
     AGC_WARNING_ENABLED_STYLE,
     AUTO_GAIN_VALUE,
+    DEFAULT_DOA_PLOT_AUTOSCALE,
     DEFAULT_DOA_PLOT_MAX_DB,
     DEFAULT_DOA_PLOT_MIN_DB,
     DEFAULT_MAPPING_SERVER_ENDPOINT,
@@ -368,6 +369,7 @@ def settings_change_watcher(web_interface, settings_file_path, last_attempt_fail
                     web_interface.compass_offset,
                     web_interface.doa_plot_min_db,
                     web_interface.doa_plot_max_db,
+                    web_interface.doa_plot_autoscale,
                 )
 
                 web_interface.compass_offset = dsp_settings.get("compass_offset", 0)
@@ -409,11 +411,15 @@ def settings_change_watcher(web_interface, settings_file_path, last_attempt_fail
                 if web_interface.doa_plot_min_db >= web_interface.doa_plot_max_db:
                     web_interface.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
                     web_interface.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
+                web_interface.doa_plot_autoscale = bool(
+                    dsp_settings.get("doa_plot_autoscale", DEFAULT_DOA_PLOT_AUTOSCALE)
+                )
                 current_doa_layout = (
                     web_interface._doa_fig_type,
                     web_interface.compass_offset,
                     web_interface.doa_plot_min_db,
                     web_interface.doa_plot_max_db,
+                    web_interface.doa_plot_autoscale,
                 )
                 if current_doa_layout != previous_doa_layout:
                     web_interface.reset_doa_graph_flag = True

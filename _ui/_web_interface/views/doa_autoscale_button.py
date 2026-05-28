@@ -1,0 +1,19 @@
+import dash_html_components as html
+
+
+def doa_autoscale_button_text(web_interface):
+    return "Auto Scale: On" if web_interface.doa_plot_autoscale else "Auto Scale: Off"
+
+
+def doa_autoscale_button_class(web_interface):
+    state_class = "doa_autoscale_on" if web_interface.doa_plot_autoscale else "doa_autoscale_off"
+    return f"btn doa_autoscale_btn {state_class}"
+
+
+def get_doa_autoscale_button(web_interface):
+    return html.Button(
+        doa_autoscale_button_text(web_interface),
+        id="btn-doa-autoscale",
+        className=doa_autoscale_button_class(web_interface),
+        n_clicks=0,
+    )
