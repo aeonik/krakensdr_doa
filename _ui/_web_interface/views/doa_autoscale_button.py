@@ -17,3 +17,12 @@ def get_doa_autoscale_button(web_interface):
         className=doa_autoscale_button_class(web_interface),
         n_clicks=0,
     )
+
+
+def get_doa_noise_floor_button():
+    return html.Button(
+        "Find Noise Floor",
+        id="btn-doa-noise-floor",
+        className="btn doa_noise_floor_btn",
+        n_clicks=0,
+    )

@@ -42,6 +42,29 @@ def _has_doa_result(web_interface):
     )
 
 
+def estimate_doa_noise_floor_db(web_interface):
+    if not _has_doa_result(web_interface):
+        return None
+
+    result = np.asarray(web_interface.doa_results[0], dtype=float)
+    finite_result = result[np.isfinite(result)]
+    if finite_result.size == 0:
+        return None
+
+    noise_floor = np.percentile(finite_result, 10)
+    noise_floor = float(np.floor(noise_floor))
+
+    try:
+        doa_log_max = float(web_interface.doa_plot_max_db)
+    except (AttributeError, TypeError, ValueError):
+        doa_log_max = DEFAULT_DOA_PLOT_MAX_DB
+
+    if noise_floor >= doa_log_max:
+        noise_floor = doa_log_max - 1.0
+
+    return noise_floor
+
+
 def _display_data(web_interface, thetas, result, doa, suffix=""):
     doa_max_str = str(doa) + "°" + suffix
 

@@ -277,6 +277,12 @@ iframe{
   height: 32px;
   font-size: 14px;
 }
+.doa_noise_floor_btn {
+  width: 170px;
+  height: 32px;
+  font-size: 14px;
+  background-color: #bdc3c7;
+}
 .doa_autoscale_off {
   background-color: #bdc3c7;
 }

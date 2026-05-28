@@ -7,7 +7,10 @@ from maindash import web_interface
 # isort: on
 
 from variables import doa_fig
-from views.doa_autoscale_button import get_doa_autoscale_button
+from views.doa_autoscale_button import (
+    get_doa_autoscale_button,
+    get_doa_noise_floor_button,
+)
 
 
 def get_layout():
@@ -23,6 +26,7 @@ def get_layout():
                         className="field doa_value_field",
                     ),
                     get_doa_autoscale_button(web_interface),
+                    get_doa_noise_floor_button(),
                 ],
                 className="doa_toolbar",
             ),
