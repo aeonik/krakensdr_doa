@@ -48,6 +48,7 @@ from vfo_interactions import (
     update_spectrum_control_shape,
 )
 from views.doa_autoscale_button import (
+    DOA_FLOOR_STEP_DB,
     doa_autoscale_button_class,
     doa_autoscale_button_text,
 )
@@ -481,6 +482,56 @@ def set_doa_noise_floor_btn(n_clicks):
         }
     )
     plot_doa(app, web_interface, doa_fig, push_reset=True)
+
+
+def _update_doa_floor_db(step_db):
+    try:
+        next_floor = float(web_interface.doa_plot_min_db) + float(step_db)
+        doa_plot_max_db = float(web_interface.doa_plot_max_db)
+    except (AttributeError, TypeError, ValueError):
+        return
+
+    if next_floor >= doa_plot_max_db:
+        next_floor = doa_plot_max_db - 1.0
+
+    web_interface.doa_plot_min_db = float(next_floor)
+    web_interface.doa_plot_autoscale = False
+    web_interface.reset_doa_graph_flag = True
+    web_interface.save_configuration()
+
+    app.push_mods(
+        {
+            "btn-doa-autoscale": {
+                "children": doa_autoscale_button_text(web_interface),
+                "className": doa_autoscale_button_class(web_interface),
+            },
+            "doa_plot_min_db": {"value": web_interface.doa_plot_min_db},
+            "doa_plot_max_db": {"value": web_interface.doa_plot_max_db},
+        }
+    )
+    plot_doa(app, web_interface, doa_fig, push_reset=True)
+
+
+@app.callback_shared(
+    None,
+    [Input(component_id="btn-doa-floor-step-down", component_property="n_clicks")],
+)
+def step_doa_floor_down_btn(n_clicks):
+    if not n_clicks:
+        return
+
+    _update_doa_floor_db(-DOA_FLOOR_STEP_DB)
+
+
+@app.callback_shared(
+    None,
+    [Input(component_id="btn-doa-floor-step-up", component_property="n_clicks")],
+)
+def step_doa_floor_up_btn(n_clicks):
+    if not n_clicks:
+        return
+
+    _update_doa_floor_db(DOA_FLOOR_STEP_DB)
 
 
 @app.callback_shared(None, [Input("spectrum-graph", "clickData")])

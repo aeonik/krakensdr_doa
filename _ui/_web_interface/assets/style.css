@@ -283,6 +283,11 @@ iframe{
   font-size: 14px;
   background-color: #bdc3c7;
 }
+.doa_floor_step_btn {
+  width: 110px;
+  height: 32px;
+  font-size: 14px;
+}
 .doa_autoscale_off {
   background-color: #bdc3c7;
 }
