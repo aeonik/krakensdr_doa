@@ -27,6 +27,8 @@ from utils import (
 )
 from variables import (
     DECORRELATION_OPTIONS,
+    DEFAULT_DOA_PLOT_MAX_DB,
+    DEFAULT_DOA_PLOT_MIN_DB,
     DOA_METHODS,
     current_path,
     daq_config_filename,
@@ -600,6 +602,8 @@ def disable_root_music_for_custom_array(toggle_value):
         Input(component_id="ant_spacing_meter", component_property="value"),
         Input(component_id="radio_ant_arrangement", component_property="value"),
         Input(component_id="doa_fig_type", component_property="value"),
+        Input(component_id="doa_plot_min_db", component_property="value"),
+        Input(component_id="doa_plot_max_db", component_property="value"),
         Input(component_id="doa_method", component_property="value"),
         Input(component_id="ula_direction", component_property="value"),
         Input(component_id="expected_num_of_sources", component_property="value"),
@@ -617,6 +621,8 @@ def update_dsp_params(
     spacing_meter,
     ant_arrangement,
     doa_fig_type,
+    doa_plot_min_db,
+    doa_plot_max_db,
     doa_method,
     ula_direction,
     expected_num_of_sources,
@@ -727,15 +733,40 @@ def update_dsp_params(
     else:
         uca_root_music_warning = ""
 
+    previous_doa_layout = (
+        web_interface._doa_fig_type,
+        web_interface.compass_offset,
+        web_interface.doa_plot_min_db,
+        web_interface.doa_plot_max_db,
+    )
+
     web_interface.module_signal_processor.DOA_ant_alignment = ant_arrangement
     web_interface._doa_fig_type = doa_fig_type
     web_interface.module_signal_processor.doa_measure = doa_fig_type
     if is_int(compass_offset):
         web_interface.compass_offset = compass_offset
     web_interface.module_signal_processor.compass_offset = compass_offset
+    if is_float(doa_plot_min_db) and is_float(doa_plot_max_db):
+        doa_plot_min_db = float(doa_plot_min_db)
+        doa_plot_max_db = float(doa_plot_max_db)
+        if doa_plot_min_db < doa_plot_max_db:
+            web_interface.doa_plot_min_db = doa_plot_min_db
+            web_interface.doa_plot_max_db = doa_plot_max_db
+    else:
+        web_interface.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
+        web_interface.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
     web_interface.module_signal_processor.ula_direction = ula_direction
     if is_int(compass_offset):
         web_interface.module_signal_processor.array_offset = array_offset
+
+    current_doa_layout = (
+        web_interface._doa_fig_type,
+        web_interface.compass_offset,
+        web_interface.doa_plot_min_db,
+        web_interface.doa_plot_max_db,
+    )
+    if current_doa_layout != previous_doa_layout:
+        web_interface.reset_doa_graph_flag = True
 
     if en_peak_hold is not None and len(en_peak_hold):
         web_interface.module_signal_processor.en_peak_hold = True
@@ -1095,6 +1126,8 @@ def settings_change_refresh(toggle_value, pathname):
                 "doa_method": {"value": web_interface.module_signal_processor.DOA_algorithm},
                 "expected_num_of_sources": {"value": web_interface.module_signal_processor.DOA_expected_num_of_sources},
                 "doa_fig_type": {"value": web_interface._doa_fig_type},
+                "doa_plot_min_db": {"value": web_interface.doa_plot_min_db},
+                "doa_plot_max_db": {"value": web_interface.doa_plot_max_db},
                 "ula_direction": {"value": web_interface.module_signal_processor.ula_direction},
                 "body_ant_spacing_wavelength": {
                     "children": str(round(web_interface.module_signal_processor.DOA_inter_elem_space, 3))

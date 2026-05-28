@@ -50,6 +50,34 @@ def get_display_options_card_layout():
             ),
             html.Div(
                 [
+                    html.Div("DoA Floor [dB]:", className="field-label"),
+                    dcc.Input(
+                        id="doa_plot_min_db",
+                        value=web_interface.doa_plot_min_db,
+                        type="number",
+                        debounce=True,
+                        step=1,
+                        className="field-body-textbox",
+                    ),
+                ],
+                className="field",
+            ),
+            html.Div(
+                [
+                    html.Div("DoA Ceiling [dB]:", className="field-label"),
+                    dcc.Input(
+                        id="doa_plot_max_db",
+                        value=web_interface.doa_plot_max_db,
+                        type="number",
+                        debounce=True,
+                        step=1,
+                        className="field-body-textbox",
+                    ),
+                ],
+                className="field",
+            ),
+            html.Div(
+                [
                     html.Div("Spectrum Peak Hold:", id="label_peak_hold", className="field-label"),
                     dcc.Checklist(options=option, id="en_peak_hold", className="field-body", value=en_peak_hold),
                 ],

@@ -1,15 +1,32 @@
 import numpy as np
 import plotly.graph_objects as go
-from variables import doa_fig, figure_font_size
+from variables import (
+    DEFAULT_DOA_PLOT_MAX_DB,
+    DEFAULT_DOA_PLOT_MIN_DB,
+    doa_fig,
+    figure_font_size,
+)
 
 DOA_ANGLE_MIN = 0
 DOA_ANGLE_MAX = 359
-DOA_LOG_MIN = -100
-DOA_LOG_MAX = 0
 
 
-def _empty_display_data():
-    return np.arange(DOA_ANGLE_MAX + 1), np.full(DOA_ANGLE_MAX + 1, DOA_LOG_MIN, dtype=float)
+def _doa_log_range(web_interface):
+    try:
+        doa_log_min = float(web_interface.doa_plot_min_db)
+        doa_log_max = float(web_interface.doa_plot_max_db)
+    except (AttributeError, TypeError, ValueError):
+        return [DEFAULT_DOA_PLOT_MIN_DB, DEFAULT_DOA_PLOT_MAX_DB]
+
+    if doa_log_min >= doa_log_max:
+        return [DEFAULT_DOA_PLOT_MIN_DB, DEFAULT_DOA_PLOT_MAX_DB]
+
+    return [doa_log_min, doa_log_max]
+
+
+def _empty_display_data(web_interface):
+    doa_log_min = _doa_log_range(web_interface)[0]
+    return np.arange(DOA_ANGLE_MAX + 1), np.full(DOA_ANGLE_MAX + 1, doa_log_min, dtype=float)
 
 
 def _has_doa_result(web_interface):
@@ -37,6 +54,8 @@ def _display_data(web_interface, thetas, result, doa, suffix=""):
 
 
 def _configure_doa_figure(web_interface, doa_fig, thetas, result):
+    doa_log_range = _doa_log_range(web_interface)
+
     doa_fig.data = []
     doa_fig.update_layout(uirevision="doa-fixed-scale", transition=dict(duration=0))
 
@@ -67,7 +86,7 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             mirror=True,
             ticks="outside",
             showline=True,
-            range=[DOA_LOG_MIN, DOA_LOG_MAX],
+            range=doa_log_range,
             fixedrange=True,
         )
     elif web_interface._doa_fig_type == "Polar":
@@ -84,7 +103,7 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             polar=dict(
                 radialaxis=dict(
                     tickfont=dict(size=figure_font_size),
-                    range=[DOA_LOG_MIN, DOA_LOG_MAX],
+                    range=doa_log_range,
                     autorange=False,
                 ),
                 angularaxis=dict(rotation=90, tickfont_size=figure_font_size),
@@ -104,7 +123,7 @@ def _configure_doa_figure(web_interface, doa_fig, thetas, result):
             polar=dict(
                 radialaxis=dict(
                     tickfont=dict(size=figure_font_size),
-                    range=[DOA_LOG_MIN, DOA_LOG_MAX],
+                    range=doa_log_range,
                     autorange=False,
                 ),
                 angularaxis=dict(
@@ -152,7 +171,7 @@ def plot_doa(app, web_interface, doa_fig):
                 web_interface.doas[0],
             )
         else:
-            thetas, result = _empty_display_data()
+            thetas, result = _empty_display_data(web_interface)
 
         _configure_doa_figure(web_interface, doa_fig, thetas, result)
 

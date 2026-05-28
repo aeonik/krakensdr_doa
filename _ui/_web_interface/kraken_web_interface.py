@@ -8,11 +8,13 @@ import numpy as np
 
 # isort: off
 from variables import (
-    settings_file_path,
-    dsp_settings,
-    DEFAULT_MAPPING_SERVER_ENDPOINT,
     AUTO_GAIN_VALUE,
+    DEFAULT_DOA_PLOT_MAX_DB,
+    DEFAULT_DOA_PLOT_MIN_DB,
+    DEFAULT_MAPPING_SERVER_ENDPOINT,
     INVALID_SETTINGS_FILE_TIMESTAMP,
+    dsp_settings,
+    settings_file_path,
 )
 
 # isort: on
@@ -49,6 +51,15 @@ class WebInterface:
         self._update_rate_arr = None
 
         self._doa_fig_type = dsp_settings.get("doa_fig_type", "Linear")
+        try:
+            self.doa_plot_min_db = float(dsp_settings.get("doa_plot_min_db", DEFAULT_DOA_PLOT_MIN_DB))
+            self.doa_plot_max_db = float(dsp_settings.get("doa_plot_max_db", DEFAULT_DOA_PLOT_MAX_DB))
+        except (TypeError, ValueError):
+            self.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
+            self.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
+        if self.doa_plot_min_db >= self.doa_plot_max_db:
+            self.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
+            self.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
 
         # Que to communicate with the signal processing module
         self.sp_data_que = queue.Queue(1)
@@ -308,6 +319,8 @@ class WebInterface:
         data["doa_decorrelation_method"] = self.module_signal_processor.DOA_decorrelation_method
         data["compass_offset"] = self.compass_offset
         data["doa_fig_type"] = self._doa_fig_type
+        data["doa_plot_min_db"] = self.doa_plot_min_db
+        data["doa_plot_max_db"] = self.doa_plot_max_db
         data["en_peak_hold"] = self.module_signal_processor.en_peak_hold
         data["expected_num_of_sources"] = self.module_signal_processor.DOA_expected_num_of_sources
 
@@ -389,6 +402,8 @@ class WebInterface:
         data["doa_decorrelation_method"] = "Off"
         data["compass_offset"] = 0
         data["doa_fig_type"] = "Linear"
+        data["doa_plot_min_db"] = DEFAULT_DOA_PLOT_MIN_DB
+        data["doa_plot_max_db"] = DEFAULT_DOA_PLOT_MAX_DB
         data["en_peak_hold"] = False
         data["expected_num_of_sources"] = 1
 

@@ -84,6 +84,8 @@ doa_trace_colors = {
     "DoA MUSIC": "rgb(257,233,111)",
 }
 figure_font_size = 20
+DEFAULT_DOA_PLOT_MIN_DB = -40.0
+DEFAULT_DOA_PLOT_MAX_DB = 0.0
 
 y = np.random.normal(0, 1, 2**1)
 x = np.arange(2**1)

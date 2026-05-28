@@ -16,6 +16,8 @@ from variables import (
     AGC_WARNING_DISABLED_STYLE,
     AGC_WARNING_ENABLED_STYLE,
     AUTO_GAIN_VALUE,
+    DEFAULT_DOA_PLOT_MAX_DB,
+    DEFAULT_DOA_PLOT_MIN_DB,
     DEFAULT_MAPPING_SERVER_ENDPOINT,
     HZ_TO_MHZ,
     daq_config_filename,
@@ -361,6 +363,13 @@ def settings_change_watcher(web_interface, settings_file_path, last_attempt_fail
                 web_interface.module_signal_processor.dsp_decimation = int(dsp_settings.get("dsp_decimation", 0))
                 web_interface.module_signal_processor.active_vfos = int(dsp_settings.get("active_vfos", 0))
                 web_interface.module_signal_processor.output_vfo = int(dsp_settings.get("output_vfo", 0))
+                previous_doa_layout = (
+                    web_interface._doa_fig_type,
+                    web_interface.compass_offset,
+                    web_interface.doa_plot_min_db,
+                    web_interface.doa_plot_max_db,
+                )
+
                 web_interface.compass_offset = dsp_settings.get("compass_offset", 0)
                 web_interface.module_signal_processor.compass_offset = web_interface.compass_offset
                 web_interface.module_signal_processor.optimize_short_bursts = dsp_settings.get(
@@ -391,6 +400,23 @@ def settings_change_watcher(web_interface, settings_file_path, last_attempt_fail
                 )
                 web_interface._doa_fig_type = dsp_settings.get("doa_fig_type", "Linear")
                 web_interface.module_signal_processor.doa_measure = web_interface._doa_fig_type
+                try:
+                    web_interface.doa_plot_min_db = float(dsp_settings.get("doa_plot_min_db", DEFAULT_DOA_PLOT_MIN_DB))
+                    web_interface.doa_plot_max_db = float(dsp_settings.get("doa_plot_max_db", DEFAULT_DOA_PLOT_MAX_DB))
+                except (TypeError, ValueError):
+                    web_interface.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
+                    web_interface.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
+                if web_interface.doa_plot_min_db >= web_interface.doa_plot_max_db:
+                    web_interface.doa_plot_min_db = DEFAULT_DOA_PLOT_MIN_DB
+                    web_interface.doa_plot_max_db = DEFAULT_DOA_PLOT_MAX_DB
+                current_doa_layout = (
+                    web_interface._doa_fig_type,
+                    web_interface.compass_offset,
+                    web_interface.doa_plot_min_db,
+                    web_interface.doa_plot_max_db,
+                )
+                if current_doa_layout != previous_doa_layout:
+                    web_interface.reset_doa_graph_flag = True
                 web_interface.module_signal_processor.ula_direction = dsp_settings.get("ula_direction", "Both")
                 web_interface.module_signal_processor.array_offset = int(dsp_settings.get("array_offset", 0))
 
